@@ -1,33 +1,40 @@
 /**
- * Feature: Claude-Inspired Push-Over Sidebar & Persistent Chat History (`components/AppSidebar.tsx`)
+ * Feature: Claude-Inspired Sidebar, Persistent History & Profile Trigger (`components/AppSidebar.tsx`)
  * Use Cases:
- * - Warm beige drawer matching Claude mobile sidebar ergonomics: navigation across all 6 Munim
- *   pages (`agent`, `dashboard`, `documents`, `receivables`, `gst`, `brain`), persistent Firestore
- *   Starred & Recent chats, bottom workspace pill, New Chat green FAB, Reset Demo, and Android APK link.
+ * - Warm beige drawer & desktop rail housing Advisor, Review Queue (w/ badge), Dashboard,
+ *   Documents, Receivables, GST & Reports, Company Brain, and Audit History.
+ * - Bottom-left Business Profile Pill opens Settings & Profile (`onOpenSettings`), keeping demo
+ *   reset safely tucked inside Settings.
  */
 import {
-  Brain,
-  Building2,
-  Download,
+  Bookmark,
+  ChevronRight,
+  ClipboardCheck,
   FileCheck2,
   FileSpreadsheet,
+  History,
   LayoutDashboard,
   MessageSquareText,
   Plus,
   ReceiptIndianRupee,
-  RotateCcw,
+  Search,
+  Settings,
   Star,
   X,
 } from 'lucide-react';
-import type { ChatSummaryItem, HealthResponse } from '../lib/api';
+import type { BusinessProfile, ChatSummaryItem, HealthResponse } from '../lib/api';
+import { MunimMark } from './MunimMark';
 
 export type NavSection =
   | 'agent'
+  | 'queue'
   | 'dashboard'
   | 'documents'
   | 'receivables'
   | 'gst'
-  | 'brain';
+  | 'brain'
+  | 'history'
+  | 'settings';
 
 interface AppSidebarProps {
   activeSection: NavSection;
@@ -37,25 +44,29 @@ interface AppSidebarProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onToggleStar: (chatId: string) => void;
-  onResetDemo: () => void;
-  resetting: boolean;
+  onOpenSearch: () => void;
+  profile: BusinessProfile | null;
+  userName?: string;
   health: HealthResponse | null;
+  reviewQueueCount: number;
   pendingCount: number;
   overdueCount: number;
   onCloseMobile?: () => void;
 }
 
 const NAV_ITEMS: Array<{
-  id: NavSection;
+  id: Exclude<NavSection, 'settings'>;
   label: string;
   icon: typeof MessageSquareText;
 }> = [
-  { id: 'agent', label: 'Chats', icon: MessageSquareText },
+  { id: 'agent', label: 'Advisor', icon: MessageSquareText },
+  { id: 'queue', label: 'Review Queue', icon: ClipboardCheck },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'documents', label: 'Documents', icon: FileCheck2 },
+  { id: 'documents', label: 'Bills', icon: FileCheck2 },
   { id: 'receivables', label: 'Receivables', icon: ReceiptIndianRupee },
   { id: 'gst', label: 'GST & Reports', icon: FileSpreadsheet },
-  { id: 'brain', label: 'Company Brain', icon: Brain },
+  { id: 'brain', label: 'Business Memory', icon: Bookmark },
+  { id: 'history', label: 'History', icon: History },
 ];
 
 export function AppSidebar({
@@ -66,9 +77,11 @@ export function AppSidebar({
   onSelectChat,
   onNewChat,
   onToggleStar,
-  onResetDemo,
-  resetting,
+  onOpenSearch,
+  profile,
+  userName,
   health,
+  reviewQueueCount,
   pendingCount,
   overdueCount,
   onCloseMobile,
@@ -78,24 +91,33 @@ export function AppSidebar({
 
   return (
     <aside className="flex h-full w-full flex-col bg-[#F1ECE2] text-[#161B17]">
-      {/* Editorial Brand Header */}
-      <div className="flex items-center justify-between px-5 pt-5 pb-3">
+      {/* Brand Header with Search & Mobile Close */}
+      <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#14532D] text-sm font-bold text-[#F5EFE6]">
-            ₹
-          </span>
+          <MunimMark size={28} />
           <span className="text-xl font-bold tracking-tight text-[#14532D]">Munim</span>
         </div>
-        {onCloseMobile && (
+        <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={onCloseMobile}
-            aria-label="Close sidebar"
-            className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60 lg:hidden"
+            onClick={onOpenSearch}
+            aria-label="Search workspace"
+            title="Search bills, GST, receivables & chats"
+            className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60"
           >
-            <X className="h-4 w-4" />
+            <Search className="h-4 w-4" />
           </button>
-        )}
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close sidebar"
+              className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60 lg:hidden"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Primary Platform Sections */}
@@ -104,24 +126,28 @@ export function AppSidebar({
           const Icon = item.icon;
           const active = activeSection === item.id;
           const badge =
-            item.id === 'documents' && pendingCount > 0
-              ? pendingCount
-              : item.id === 'receivables' && overdueCount > 0
-                ? overdueCount
-                : null;
+            item.id === 'queue' && reviewQueueCount > 0
+              ? reviewQueueCount
+              : item.id === 'documents' && pendingCount > 0
+                ? pendingCount
+                : item.id === 'receivables' && overdueCount > 0
+                  ? overdueCount
+                  : null;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelectSection(item.id)}
-              className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-[14px] font-medium transition-colors ${
+              className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-[13.5px] font-medium transition-colors ${
                 active
-                  ? 'bg-[#E3DAC6] text-[#14532D] font-semibold'
+                  ? 'bg-[#E3DAC6] font-semibold text-[#14532D]'
                   : 'text-[#313832] hover:bg-[#E8E1D1]'
               }`}
             >
               <span className="flex items-center gap-3">
-                <Icon className={`h-[17px] w-[17px] ${active ? 'text-[#14532D]' : 'text-[#5C584E]'}`} />
+                <Icon
+                  className={`h-[17px] w-[17px] ${active ? 'text-[#14532D]' : 'text-[#5C584E]'}`}
+                />
                 {item.label}
               </span>
               {badge !== null && (
@@ -134,11 +160,11 @@ export function AppSidebar({
         })}
       </nav>
 
-      {/* Scrollable Persistent Chats (Starred & Recents) */}
-      <div className="munim-scroll mt-3 flex-1 overflow-y-auto px-3 pb-4">
+      {/* Scrollable Persistent Advisor Conversations */}
+      <div className="munim-scroll mt-2 flex-1 overflow-y-auto px-3 pb-3">
         {starred.length > 0 && (
           <div className="mb-3">
-            <div className="px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#756F63]">
+            <div className="px-3 py-1 text-[11px] font-semibold tracking-wide text-[#756F63]">
               Starred
             </div>
             <div className="space-y-0.5">
@@ -156,7 +182,7 @@ export function AppSidebar({
         )}
 
         <div>
-          <div className="px-3 py-1.5 text-[11px] font-semibold tracking-wide text-[#756F63]">
+          <div className="px-3 py-1 text-[11px] font-semibold tracking-wide text-[#756F63]">
             Recents
           </div>
           {recents.length === 0 && starred.length === 0 ? (
@@ -177,51 +203,49 @@ export function AppSidebar({
         </div>
       </div>
 
-      {/* Bottom Utility Links + Claude-Style User Pill & Green New Chat FAB */}
+      {/* Bottom Interactive Profile & Settings Pill + New Conversation FAB */}
       <div className="border-t border-[#E4DBCA] px-3 pt-2.5 pb-4">
-        <div className="mb-2.5 flex items-center justify-between gap-2 px-1">
-          <a
-            href="/munim-app.apk"
-            download="munim-app.apk"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-[#14532D] hover:bg-[#E3DAC6]"
-          >
-            <Download className="h-3.5 w-3.5" />
-            Android APK
-          </a>
+        <div className="flex items-center justify-between gap-2 px-1">
           <button
             type="button"
-            disabled={resetting}
-            onClick={onResetDemo}
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-[#5C584E] hover:bg-[#E3DAC6] disabled:opacity-50"
+            onClick={() => onSelectSection('settings')}
+            aria-label="Open Business Profile and Settings"
+            className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-2xl border px-2.5 py-2 text-left transition-colors ${
+              activeSection === 'settings'
+                ? 'border-[#14532D] bg-[#E3DAC6]'
+                : 'border-[#DFD5C2] bg-[#FAF6EE] hover:bg-[#EAE1D0]'
+            }`}
           >
-            <RotateCcw className={`h-3 w-3 ${resetting ? 'animate-spin' : ''}`} />
-            Reset demo
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex min-w-0 items-center gap-2 rounded-full border border-[#DFD5C2] bg-[#FAF6EE] px-2.5 py-1.5 shadow-xs">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#14532D] text-[11px] font-bold text-[#F5EFE6]">
-              M
-            </span>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 truncate text-xs font-semibold text-[#161B17]">
-                Demo SMB
-                <span
-                  className={`h-1.5 w-1.5 rounded-full ${
-                    health?.storeMode === 'firestore' ? 'bg-[#15803D]' : 'bg-[#B45309]'
-                  }`}
-                />
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#14532D] text-xs font-bold text-[#F5EFE6]">
+                {(profile?.businessName || userName || 'M').slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 truncate text-xs font-semibold text-[#161B17]">
+                  <span className="truncate">{profile?.businessName || 'Kamal Hardware'}</span>
+                  <span
+                    title={health?.storeMode === 'firestore' ? 'Cloud synced' : 'Local store'}
+                    className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                      health?.storeMode === 'firestore' ? 'bg-[#15803D]' : 'bg-[#B45309]'
+                    }`}
+                  />
+                </div>
+                <div className="truncate text-[10px] text-[#6B6559]">
+                  Settings · {userName || 'Owner'}
+                </div>
               </div>
             </div>
-            <Building2 className="h-3.5 w-3.5 shrink-0 text-[#756F63]" />
-          </div>
+            <span className="flex shrink-0 items-center text-[#5D574C]">
+              <Settings className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3.5 w-3.5" />
+            </span>
+          </button>
 
           <button
             type="button"
             onClick={onNewChat}
-            title="Start new Munim chat"
-            aria-label="New chat"
+            title="New Advisor conversation"
+            aria-label="New conversation"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#14532D] text-[#F5EFE6] shadow-sm transition-transform hover:scale-105 hover:bg-[#1B5E3A]"
           >
             <Plus className="h-5 w-5" />
@@ -245,7 +269,7 @@ function ChatRow({
 }) {
   return (
     <div
-      className={`group flex items-center justify-between gap-1 rounded-xl px-3 py-2 text-[13px] transition-colors ${
+      className={`group flex items-center justify-between gap-1 rounded-xl px-3 py-1.5 text-[13px] transition-colors ${
         active
           ? 'bg-[#E3DAC6] font-semibold text-[#14532D]'
           : 'text-[#2D342E] hover:bg-[#E8E1D1]'

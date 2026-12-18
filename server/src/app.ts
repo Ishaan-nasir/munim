@@ -13,14 +13,19 @@ import { getEnv } from './config/env.js';
 import { logError } from './config/logger.js';
 import { getModels } from './config/models.js';
 import {
+  attachAuthSession,
   buildCorsMiddleware,
   buildHelmetMiddleware,
+  requireAuthenticatedWorkspace,
   requireClientHeaderOnBrowserPost,
 } from './middleware/security.js';
+import { buildActivityRouter } from './routes/activity.js';
 import { buildAdvisorRouter } from './routes/advisor.js';
+import { buildAuthRouter } from './routes/auth.js';
 import { buildIngestRouter } from './routes/ingest.js';
 import { buildInvoicesRouter } from './routes/invoices.js';
 import { buildSamplesRouter } from './routes/samples.js';
+import { buildSettingsRouter } from './routes/settings.js';
 import { buildVoiceRouter } from './routes/voice.js';
 import { getStore } from './store/index.js';
 
@@ -35,6 +40,7 @@ export function createApp() {
   app.use(buildHelmetMiddleware());
   app.use(buildCorsMiddleware());
   app.use(express.json({ limit: '1mb' }));
+  app.use(attachAuthSession);
   app.use(requireClientHeaderOnBrowserPost);
 
   app.get('/api/health', async (_req: Request, res: Response) => {
@@ -50,11 +56,14 @@ export function createApp() {
     });
   });
 
-  app.use('/api/invoices', buildInvoicesRouter());
-  app.use('/api/ingest', buildIngestRouter());
-  app.use('/api/voice', buildVoiceRouter());
+  app.use('/api/auth', buildAuthRouter());
   app.use('/api/samples', buildSamplesRouter());
-  app.use('/api/advisor', buildAdvisorRouter());
+  app.use('/api/invoices', requireAuthenticatedWorkspace, buildInvoicesRouter());
+  app.use('/api/ingest', requireAuthenticatedWorkspace, buildIngestRouter());
+  app.use('/api/voice', requireAuthenticatedWorkspace, buildVoiceRouter());
+  app.use('/api/advisor', requireAuthenticatedWorkspace, buildAdvisorRouter());
+  app.use('/api/settings', requireAuthenticatedWorkspace, buildSettingsRouter());
+  app.use('/api/activity', requireAuthenticatedWorkspace, buildActivityRouter());
 
   // Serve built React/Vite SPA on the same origin in Cloud Run / built local runs
   const webDistDir = path.join(env.repoRoot, 'web', 'dist');

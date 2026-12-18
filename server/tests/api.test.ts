@@ -409,4 +409,148 @@ describe('Munim HTTP Security & State Machine', () => {
       await srv.close();
     }
   });
+
+  it('enforces signed HttpOnly auth, isolates tenant despite X-Demo-Workspace spoof, and logs named approver', async () => {
+    await store.seedDemoBaseline('demo-smb-01', true);
+    const srv = await startTestServer();
+    try {
+      // Unauthenticated request blocked when auth enforcement is active
+      const unauth = await fetch(`${srv.baseUrl}/api/settings/profile`, {
+        headers: { 'x-enforce-auth': '1' },
+      });
+      expect(unauth.status).toBe(401);
+
+      // Register fresh isolated tenant
+      const regRes = await fetch(`${srv.baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Priya Mehta',
+          email: `priya_${Date.now()}@mehtaexports.in`,
+          password: 'strongpassword123',
+          businessName: 'Mehta Exports LLP',
+        }),
+      });
+      expect(regRes.status).toBe(201);
+      const cookieHeader = regRes.headers.get('set-cookie')?.split(';')[0] ?? '';
+      expect(cookieHeader).toContain('munim_session=');
+      const regJson = (await regRes.json()) as { workspaceId: string; user: { name: string } };
+      expect(regJson.workspaceId).toMatch(/^ws_/);
+      expect(regJson.user.name).toBe('Priya Mehta');
+
+      // Spoofing X-Demo-Workspace: demo-smb-01 cannot escape session workspace!
+      const listRes = await fetch(`${srv.baseUrl}/api/invoices`, {
+        headers: {
+          Cookie: cookieHeader,
+          'X-Demo-Workspace': 'demo-smb-01',
+          'x-enforce-auth': '1',
+        },
+      });
+      expect(listRes.status).toBe(200);
+      const listJson = (await listRes.json()) as { items: InvoiceRecord[] };
+      expect(listJson.items.length).toBe(0);
+
+      // Save an invoice into the isolated tenant and verify named approver is recorded
+      const tenantInv = { ...makePendingInvoice('inv_priya_1'), workspaceId: regJson.workspaceId };
+      await store.saveInvoice(tenantInv, {
+        id: 'evt_p1',
+        workspaceId: regJson.workspaceId,
+        invoiceId: tenantInv.id,
+        action: 'INVOICE_ANALYZED',
+        actor: 'system',
+        metadata: {},
+        createdAt: tenantInv.createdAt,
+      });
+
+      const decRes = await fetch(`${srv.baseUrl}/api/invoices/${tenantInv.id}/decision`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookieHeader,
+          'x-enforce-auth': '1',
+        },
+        body: JSON.stringify({ decision: 'APPROVED', note: 'Verified with supplier' }),
+      });
+      expect(decRes.status).toBe(200);
+      const decJson = (await decRes.json()) as { invoice: InvoiceRecord };
+      expect(decJson.invoice.decidedBy).toBe('Priya Mehta (owner)');
+
+      const histRes = await fetch(`${srv.baseUrl}/api/activity/history`, {
+        headers: { Cookie: cookieHeader, 'x-enforce-auth': '1' },
+      });
+      expect(histRes.status).toBe(200);
+      const histJson = (await histRes.json()) as {
+        items: Array<{ action: string; actorLabel: string }>;
+      };
+      expect(histJson.items.some((e) => e.actorLabel === 'Priya Mehta (owner)')).toBe(true);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('validates GSTIN checksum in BusinessProfile, updates opening cash, manages CA members, and serves Queue/Search/Alerts', async () => {
+    await store.seedDemoBaseline('demo-smb-01', true);
+    const srv = await startTestServer();
+    try {
+      // Invalid GSTIN rejected by PATCH /api/settings/profile
+      const badGstinRes = await fetch(`${srv.baseUrl}/api/settings/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gstin: '07AABCS1429B1Z3' }),
+      });
+      expect(badGstinRes.status).toBe(400);
+
+      // Valid GSTIN + updated opening cash balance updates Home State, PAN & Insights cash position
+      const goodRes = await fetch(`${srv.baseUrl}/api/settings/profile`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          businessName: 'Kamal Metals Pvt Ltd',
+          gstin: '07AABCS1429B1ZW',
+          openingCashPaise: 90_000_000,
+          filingFrequency: 'QRMP',
+        }),
+      });
+      expect(goodRes.status).toBe(200);
+      const goodJson = (await goodRes.json()) as {
+        profile: { homeStateCode: string; pan: string; filingFrequency: string };
+        summary: { insights: { openingCashFormatted: string } };
+      };
+      expect(goodJson.profile.homeStateCode).toBe('07');
+      expect(goodJson.profile.pan).toBe('AABCS1429B');
+      expect(goodJson.profile.filingFrequency).toBe('QRMP');
+      expect(goodJson.summary.insights.openingCashFormatted).toBe('₹9,00,000');
+
+      // Invite & remove CA member
+      const invRes = await fetch(`${srv.baseUrl}/api/settings/members`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'CA Vikram', email: 'vikram@taxfirm.in', role: 'ca' }),
+      });
+      expect(invRes.status).toBe(201);
+      const invJson = (await invRes.json()) as { member: { id: string } };
+
+      const delRes = await fetch(`${srv.baseUrl}/api/settings/members/${invJson.member.id}`, {
+        method: 'DELETE',
+      });
+      expect(delRes.status).toBe(200);
+
+      // Unified Review Queue, Notifications & Search
+      const rqRes = await fetch(`${srv.baseUrl}/api/activity/review-queue`);
+      expect(rqRes.status).toBe(200);
+      const rqJson = (await rqRes.json()) as { overdueReceivablesCount: number; items: unknown[] };
+      expect(rqJson.overdueReceivablesCount).toBeGreaterThanOrEqual(2);
+      expect(rqJson.items.length).toBeGreaterThanOrEqual(2);
+
+      const notifRes = await fetch(`${srv.baseUrl}/api/activity/notifications`);
+      expect(notifRes.status).toBe(200);
+
+      const searchRes = await fetch(`${srv.baseUrl}/api/activity/search?q=Balaji`);
+      expect(searchRes.status).toBe(200);
+      const searchJson = (await searchRes.json()) as { bills: Array<{ supplierName: string }> };
+      expect(searchJson.bills.length).toBeGreaterThan(0);
+    } finally {
+      await srv.close();
+    }
+  });
 });

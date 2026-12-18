@@ -292,7 +292,12 @@ export class FirestoreInvoiceStore implements InvoiceStore {
     return { invoice: updated, auditEvent };
   }
 
-  async voidInvoice(workspaceId: string, invoiceId: string, reason: string): Promise<DecisionOutput> {
+  async voidInvoice(
+    workspaceId: string,
+    invoiceId: string,
+    reason: string,
+    actorLabel?: string,
+  ): Promise<DecisionOutput> {
     const invRef = this.db.collection(INVOICES_COL).doc(invoiceId);
     const now = new Date().toISOString();
     const auditEvent: AuditEvent = {
@@ -301,7 +306,7 @@ export class FirestoreInvoiceStore implements InvoiceStore {
       invoiceId,
       action: 'INVOICE_VOIDED',
       actor: 'owner',
-      metadata: { reason },
+      metadata: { reason, actorLabel: actorLabel || 'owner' },
       createdAt: now,
     };
     const evtRef = this.db.collection(AUDIT_COL).doc(auditEvent.id);
@@ -332,6 +337,18 @@ export class FirestoreInvoiceStore implements InvoiceStore {
 
   async recordAuditEvent(event: AuditEvent): Promise<void> {
     await this.db.collection(AUDIT_COL).doc(event.id).set(stripUndefined(event));
+  }
+
+  async listAuditEvents(workspaceId: string, limit = 50): Promise<AuditEvent[]> {
+    const snap = await this.db
+      .collection(AUDIT_COL)
+      .where('workspaceId', '==', workspaceId)
+      .limit(limit * 2)
+      .get();
+    return snap.docs
+      .map((d) => d.data() as AuditEvent)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
   }
 
   async seedDemoBaseline(workspaceId: string, reset: boolean): Promise<{ seededCount: number }> {

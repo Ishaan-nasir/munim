@@ -17,7 +17,12 @@ import {
 } from '../advisor/ledger-advisor.js';
 import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS } from '../config/models.js';
-import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
+import {
+  createRateLimiter,
+  getActorContext,
+  getWorkspaceId,
+} from '../middleware/security.js';
+import { getBusinessProfile, recordWorkspaceActivity } from '../store/account-store.js';
 import { getStore } from '../store/index.js';
 import {
   addWorkspaceBrainFact,
@@ -88,15 +93,24 @@ const brainFactSchema = z.object({
  * Loads all workspace persistence branches in parallel.
  */
 export async function loadWorkspaceBundle(workspaceId: string) {
-  const [listed, receivables, filings, brainFacts, itcDecisions, chats] = await Promise.all([
+  const [listed, receivables, filings, brainFacts, itcDecisions, chats, profile] = await Promise.all([
     getStore().listInvoices(workspaceId, 50),
     listWorkspaceReceivables(workspaceId),
     listWorkspaceGstFilings(workspaceId),
     listWorkspaceBrainFacts(workspaceId),
     getWorkspaceItcDecisions(workspaceId),
     listWorkspaceChats(workspaceId),
+    getBusinessProfile(workspaceId),
   ]);
-  return { invoices: listed.items, receivables, filings, brainFacts, itcDecisions, chats };
+  return {
+    invoices: listed.items,
+    receivables,
+    filings,
+    brainFacts,
+    itcDecisions,
+    chats,
+    profile,
+  };
 }
 
 /**
@@ -121,6 +135,7 @@ export function buildAdvisorRouter(): Router {
           b.brainFacts,
           b.itcDecisions,
           b.chats,
+          b.profile.openingCashPaise,
         ),
       );
     } catch (err) {
@@ -229,7 +244,17 @@ export function buildAdvisorRouter(): Router {
       decision: parsed.data.decision,
     });
     try {
+      const actor = getActorContext(req);
       await setWorkspaceItcDecision(workspaceId, parsed.data.invoiceId, parsed.data.decision);
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'ITC_DECISION_UPDATED',
+        entityType: 'gst',
+        entityId: parsed.data.invoiceId,
+        summary: `Set GSTR-3B ITC decision to ${parsed.data.decision} for ${parsed.data.invoiceId}`,
+        actorName: actor.name,
+        actorRole: actor.role,
+      });
       const b = await loadWorkspaceBundle(workspaceId);
       res.json({
         ok: true,
@@ -239,6 +264,8 @@ export function buildAdvisorRouter(): Router {
           b.filings,
           b.brainFacts,
           b.itcDecisions,
+          b.chats,
+          b.profile.openingCashPaise,
         ),
       });
     } catch (err) {
@@ -310,6 +337,7 @@ export function buildAdvisorRouter(): Router {
       recId,
       channel: parsed.data.channel,
     });
+    const actor = getActorContext(req);
     const out = await recordReminderAction({
       workspaceId,
       receivableId: recId,
@@ -320,6 +348,15 @@ export function buildAdvisorRouter(): Router {
       res.status(404).json({ error: { code: 'RECEIVABLE_NOT_FOUND', message: 'Receivable not found.' } });
       return;
     }
+    await recordWorkspaceActivity({
+      workspaceId,
+      action: 'REMINDER_LOGGED',
+      entityType: 'receivable',
+      entityId: recId,
+      summary: `Logged ${parsed.data.channel} reminder (${parsed.data.subject})`,
+      actorName: actor.name,
+      actorRole: actor.role,
+    });
     res.json(out);
   });
 
@@ -328,11 +365,21 @@ export function buildAdvisorRouter(): Router {
     const recId = String(req.params.id ?? '');
     logCall('POST /api/advisor/receivables/:id/mark-paid', { workspaceId, recId });
     try {
+      const actor = getActorContext(req);
       const updated = await markReceivablePaid(workspaceId, recId);
       if (!updated) {
         res.status(404).json({ error: { code: 'RECEIVABLE_NOT_FOUND', message: 'Receivable not found.' } });
         return;
       }
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'RECEIVABLE_PAID',
+        entityType: 'receivable',
+        entityId: recId,
+        summary: `Marked ${updated.partyName} #${updated.invoiceNumber} (${updated.amountFormatted}) as PAID`,
+        actorName: actor.name,
+        actorRole: actor.role,
+      });
       const b = await loadWorkspaceBundle(workspaceId);
       res.json({
         ok: true,
@@ -343,6 +390,8 @@ export function buildAdvisorRouter(): Router {
           b.filings,
           b.brainFacts,
           b.itcDecisions,
+          b.chats,
+          b.profile.openingCashPaise,
         ),
       });
     } catch (err) {
@@ -450,10 +499,20 @@ export function buildAdvisorRouter(): Router {
 
     logCall('POST /api/advisor/brain', { workspaceId, category: parsed.data.category });
     try {
+      const actor = getActorContext(req);
       const fact = await addWorkspaceBrainFact({
         workspaceId,
         text: parsed.data.text,
         category: parsed.data.category,
+      });
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'BRAIN_RULE_ADDED',
+        entityType: 'brain',
+        entityId: fact.id,
+        summary: `Saved memory rule (${parsed.data.category}): ${parsed.data.text}`,
+        actorName: actor.name,
+        actorRole: actor.role,
       });
       const b = await loadWorkspaceBundle(workspaceId);
       res.json({
@@ -465,6 +524,8 @@ export function buildAdvisorRouter(): Router {
           b.filings,
           b.brainFacts,
           b.itcDecisions,
+          b.chats,
+          b.profile.openingCashPaise,
         ),
       });
     } catch (err) {

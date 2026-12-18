@@ -22,6 +22,7 @@ import { triageUploadedDocument } from '../gemini/triage.js';
 import {
   acquireAnalysisSlot,
   createRateLimiter,
+  getActorContext,
   getWorkspaceId,
   releaseAnalysisSlot,
   sniffAllowedMimeType,
@@ -32,6 +33,7 @@ import {
   toInvoiceDto,
   voidRequestSchema,
 } from '../schemas/invoice.js';
+import { getBusinessProfile, recordWorkspaceActivity } from '../store/account-store.js';
 import { getStore } from '../store/index.js';
 import { StoreConflictError, StoreNotFoundError } from '../store/memory-file-store.js';
 
@@ -179,7 +181,7 @@ export function buildInvoicesRouter(): Router {
           priorApprovedPaise: [],
         });
 
-        const [duplicateMatch, priorApprovedPaise, workspaceInvoices] = await Promise.all([
+        const [duplicateMatch, priorApprovedPaise, workspaceInvoices, profile] = await Promise.all([
           store.findDuplicate(
             workspaceId,
             tempPreChecks.duplicateKey,
@@ -191,6 +193,7 @@ export function buildInvoicesRouter(): Router {
             extraction.extracted.supplierName,
           ),
           store.listInvoices(workspaceId, 50),
+          getBusinessProfile(workspaceId),
         ]);
 
         const gstinRegistryCheck = await verifyGstinRegistryLayers({
@@ -208,6 +211,7 @@ export function buildInvoicesRouter(): Router {
           duplicateMatch,
           priorApprovedPaise,
           extraChecks: [gstinRegistryCheck],
+          homeStateCode: profile.homeStateCode,
         });
 
         // Step 4: Grounded Hinglish + English explanation (+ numeralGuard + code fallback)
@@ -251,6 +255,7 @@ export function buildInvoicesRouter(): Router {
           createdAt: now,
         };
 
+        const actor = getActorContext(req);
         await store.saveInvoice(record, {
           id: `evt_${randomUUID().slice(0, 12)}`,
           workspaceId,
@@ -263,6 +268,15 @@ export function buildInvoicesRouter(): Router {
             sourceLabel,
           },
           createdAt: now,
+        });
+        await recordWorkspaceActivity({
+          workspaceId,
+          action: 'BILL_SCANNED',
+          entityType: 'bill',
+          entityId: id,
+          summary: `Scanned bill ${record.supplierName} #${record.invoiceNumberRaw} (${record.grandTotalFormatted}) -> ${record.verdict.tier}`,
+          actorName: actor.name,
+          actorRole: actor.role,
         });
 
         res.json({ invoice: toInvoiceDto(record), replayedFromHash: false });
@@ -364,12 +378,23 @@ export function buildInvoicesRouter(): Router {
     }
 
     try {
+      const actor = getActorContext(req);
       const output = await getStore().recordDecision({
         workspaceId,
         invoiceId,
         decision: parsed.data.decision,
         note: parsed.data.note,
         duplicateOverrideReason: parsed.data.duplicateOverrideReason,
+        actorLabel: actor.label,
+      });
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: parsed.data.decision === 'APPROVED' ? 'BILL_APPROVED' : 'BILL_REJECTED',
+        entityType: 'bill',
+        entityId: invoiceId,
+        summary: `${parsed.data.decision === 'APPROVED' ? 'Approved' : 'Rejected'} ${output.invoice.supplierName} #${output.invoice.invoiceNumberRaw} (${output.invoice.grandTotalFormatted})`,
+        actorName: actor.name,
+        actorRole: actor.role,
       });
       res.json({ invoice: toInvoiceDto(output.invoice), auditEvent: output.auditEvent });
     } catch (err) {
@@ -398,7 +423,22 @@ export function buildInvoicesRouter(): Router {
     }
 
     try {
-      const output = await getStore().voidInvoice(workspaceId, invoiceId, parsed.data.reason);
+      const actor = getActorContext(req);
+      const output = await getStore().voidInvoice(
+        workspaceId,
+        invoiceId,
+        parsed.data.reason,
+        actor.label,
+      );
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'BILL_VOIDED',
+        entityType: 'bill',
+        entityId: invoiceId,
+        summary: `Voided ${output.invoice.supplierName} #${output.invoice.invoiceNumberRaw}: ${parsed.data.reason}`,
+        actorName: actor.name,
+        actorRole: actor.role,
+      });
       res.json({ invoice: toInvoiceDto(output.invoice), auditEvent: output.auditEvent });
     } catch (err) {
       if (err instanceof StoreNotFoundError) {

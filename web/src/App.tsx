@@ -1,52 +1,93 @@
 /**
- * Feature: Munim Unified Voice-First Co-Pilot Workspace (`web/src/App.tsx`)
+ * Feature: Munim Authenticated Voice-First Co-Pilot Workspace (`web/src/App.tsx`)
  * Use Cases:
- * - Opens directly on the ultra-clean Munim Voice & Chat Agent UI (`AgentView`) with sweeping
- *   pulsating Forest Green dotted halftone floor.
- * - Provides a Claude-inspired Warm Beige push-over mobile drawer (<1024px) & docked Metior-grade
- *   desktop sidebar (>=1024px) housing persistent Starred/Recent chats + all 6 views:
- *   Chats, Dashboard & Insights, Documents & Review, Receivables, GST & Reports, Company Brain.
+ * - Requires signed HttpOnly session auth (`AuthScreen` with email/password, Create Business,
+ *   or 1-tap Demo Business sign-in) so workspace tenancy & approvals record real actors.
+ * - Opens onto Voice & Chat Advisor (`AgentView`), paired with Claude-style sidebar (`Advisor`,
+ *   `Review Queue`, `Dashboard`, `Bills`, `Receivables`, `GST & Reports`, `Business Memory`,
+ *   `History`, and bottom `Settings` profile trigger) + mobile 5-tab bottom navigation + Back stack.
  */
+import {
+  ArrowLeft,
+  ClipboardCheck,
+  FileCheck2,
+  History,
+  LayoutDashboard,
+  MessageSquareText,
+  RefreshCw,
+} from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AgentView } from './components/AgentView';
 import { AppSidebar, type NavSection } from './components/AppSidebar';
+import { AuthScreen } from './components/AuthScreen';
 import { CompanyBrainVendorsView } from './components/CompanyBrainVendorsView';
 import { DashboardInsightsView } from './components/DashboardInsightsView';
 import { DocumentsReviewView } from './components/DocumentsReviewView';
 import { GstReportsView } from './components/GstReportsView';
+import { HistoryView } from './components/HistoryView';
+import { MunimMark } from './components/MunimMark';
 import { ReceivablesView } from './components/ReceivablesView';
+import { ReviewQueueView } from './components/ReviewQueueView';
+import { GlobalSearchModal } from './components/SearchNotificationsBar';
+import { SettingsView } from './components/SettingsView';
 import {
   analyzeBill,
   askAdvisor,
+  type AuthMeResponse,
+  type BusinessProfile,
+  type ChatSummaryItem,
+  type ComplianceRulePack,
+  fetchActivityHistory,
   fetchAdvisorSummary,
+  fetchAuthMe,
   fetchChatById,
   fetchChats,
   fetchHealth,
   fetchInvoices,
+  fetchNotifications,
+  fetchReviewQueue,
   fetchSamples,
-  type ChatSummaryItem,
+  fetchSettingsProfile,
   type HealthResponse,
+  type HistoryTimelineEntry,
   type InvoiceRecord,
+  logoutSession,
   type PaymentReminderDraft,
+  type PublicUser,
+  type ReviewQueueItem,
+  type ReviewQueueResponse,
   type SampleBill,
   saveVoiceTranscript,
   seedDemoBaseline,
   type StoredChatMessage,
   submitDecision,
   toggleStarChat,
+  type WorkspaceAlertItem,
+  type WorkspaceMember,
   type WorkspaceSummary,
 } from './lib/api';
 import { type LiveVoiceStatus, MunimVoiceController } from './lib/live-voice';
 
 export function App() {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [currentUser, setCurrentUser] = useState<PublicUser | null>(null);
+  const [profile, setProfile] = useState<BusinessProfile | null>(null);
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [rules, setRules] = useState<ComplianceRulePack[]>([]);
+
   const [activeSection, setActiveSection] = useState<NavSection>('agent');
+  const [navStack, setNavStack] = useState<NavSection[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [samples, setSamples] = useState<SampleBill[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
   const [summary, setSummary] = useState<WorkspaceSummary | null>(null);
+  const [reviewQueue, setReviewQueue] = useState<ReviewQueueResponse | null>(null);
+  const [historyEntries, setHistoryEntries] = useState<HistoryTimelineEntry[]>([]);
+  const [alerts, setAlerts] = useState<WorkspaceAlertItem[]>([]);
 
   const [chats, setChats] = useState<ChatSummaryItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -71,18 +112,29 @@ export function App() {
 
   const refreshWorkspace = useCallback(async () => {
     try {
-      const [h, s, invs, sum, ch] = await Promise.all([
+      const [h, s, invs, sum, ch, rq, hist, notif, settings] = await Promise.all([
         fetchHealth(),
         fetchSamples(),
         fetchInvoices(30),
         fetchAdvisorSummary(),
         fetchChats(),
+        fetchReviewQueue(),
+        fetchActivityHistory(),
+        fetchNotifications(),
+        fetchSettingsProfile(),
       ]);
       setHealth(h);
       setSamples(s.samples);
       setInvoices(invs.items);
       setSummary(sum);
       setChats(ch.items);
+      setReviewQueue(rq);
+      setHistoryEntries(hist.items);
+      setAlerts(notif.items);
+      setProfile(settings.profile);
+      setMembers(settings.members);
+      setRules(settings.rules);
+      setErrorToast(null);
       setActiveInvoice((prev) => {
         if (prev) {
           const found = invs.items.find((i) => i.id === prev.id);
@@ -91,13 +143,70 @@ export function App() {
         return invs.items[0] ?? null;
       });
     } catch (err) {
-      setErrorToast(err instanceof Error ? err.message : 'Failed to connect to Munim API.');
+      setErrorToast(
+        err instanceof Error
+          ? err.message
+          : 'You appear to be offline or Munim cannot connect right now.',
+      );
     }
   }, []);
 
   useEffect(() => {
-    void refreshWorkspace();
+    let active = true;
+    void fetchAuthMe()
+      .then((me) => {
+        if (!active) return;
+        if (me.authenticated && me.user) {
+          setCurrentUser(me.user);
+          if (me.profile) {
+            setProfile(me.profile);
+            setVoiceId(me.profile.defaultVoiceId || 'en-in-advisor-3');
+          }
+          if (me.members) setMembers(me.members);
+          void refreshWorkspace();
+        }
+      })
+      .catch(() => {
+        // Stay on AuthScreen if session check fails
+      })
+      .finally(() => {
+        if (active) setAuthChecking(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [refreshWorkspace]);
+
+  const handleAuthenticated = (auth: AuthMeResponse) => {
+    if (!auth.authenticated || !auth.user) return;
+    setCurrentUser(auth.user);
+    if (auth.profile) {
+      setProfile(auth.profile);
+      setVoiceId(auth.profile.defaultVoiceId || 'en-in-advisor-3');
+    }
+    if (auth.members) setMembers(auth.members);
+    setActiveSection('agent');
+    setNavStack([]);
+    setChatMessages([]);
+    setActiveChatId(null);
+    activeChatIdRef.current = null;
+    void refreshWorkspace();
+  };
+
+  const handleLogout = async () => {
+    await voiceCtrlRef.current?.stop();
+    await logoutSession();
+    setCurrentUser(null);
+    setProfile(null);
+    setMembers([]);
+    setInvoices([]);
+    setSummary(null);
+    setChats([]);
+    setChatMessages([]);
+    setActiveChatId(null);
+    activeChatIdRef.current = null;
+    setNavStack([]);
+  };
 
   // Initialize persistent Gemini 4 Live Voice Controller once
   useEffect(() => {
@@ -186,6 +295,30 @@ export function App() {
   useEffect(() => {
     voiceCtrlRef.current?.setVoiceId(voiceId);
   }, [voiceId]);
+
+  const navigateTopLevel = (sec: NavSection) => {
+    setNavStack([]);
+    setActiveSection(sec);
+    setMobileDrawerOpen(false);
+  };
+
+  const navigateWithBack = (sec: NavSection) => {
+    if (sec !== activeSection) {
+      setNavStack((prev) => [...prev.slice(-4), activeSection]);
+    }
+    setActiveSection(sec);
+    setMobileDrawerOpen(false);
+  };
+
+  const goBack = () => {
+    setNavStack((prev) => {
+      if (prev.length === 0) return prev;
+      const next = [...prev];
+      const target = next.pop()!;
+      setActiveSection(target);
+      return next;
+    });
+  };
 
   const handleAskText = async (question: string) => {
     setErrorToast(null);
@@ -334,6 +467,7 @@ export function App() {
 
   const handleSelectChat = async (chatId: string) => {
     setMobileDrawerOpen(false);
+    setNavStack([]);
     setActiveSection('agent');
     setLiveReminderDraft(null);
     try {
@@ -348,6 +482,7 @@ export function App() {
 
   const handleNewChat = () => {
     setMobileDrawerOpen(false);
+    setNavStack([]);
     setActiveSection('agent');
     activeChatIdRef.current = null;
     setActiveChatId(null);
@@ -387,37 +522,71 @@ export function App() {
   const handleOpenInvoice = (invoiceId: string) => {
     const found = invoices.find((i) => i.id === invoiceId);
     if (found) setActiveInvoice(found);
-    setActiveSection('documents');
-    setMobileDrawerOpen(false);
+    navigateWithBack('documents');
   };
 
   const handleAskFromAnyView = (question: string) => {
-    setActiveSection('agent');
-    setMobileDrawerOpen(false);
+    navigateTopLevel('agent');
     void handleAskText(question);
   };
 
+  const handleOpenQueueItem = (item: ReviewQueueItem) => {
+    if (item.kind === 'bill') {
+      handleOpenInvoice(item.targetId);
+    } else if (item.kind === 'receivable') {
+      navigateWithBack('receivables');
+    } else {
+      navigateWithBack('gst');
+    }
+  };
+
+  const handleSelectAlert = (al: WorkspaceAlertItem) => {
+    if (al.targetSection === 'documents' && al.targetId) {
+      handleOpenInvoice(al.targetId);
+    } else {
+      navigateWithBack(al.targetSection);
+    }
+  };
+
+  if (authChecking) {
+    return (
+      <div className="flex h-[100dvh] flex-col items-center justify-center bg-[#F5EFE6] text-[#14532D]">
+        <MunimMark size={48} />
+        <p className="mt-3 text-sm font-medium text-[#5D574C]">Opening your Munim workspace…</p>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+  }
+
+  const isMoneyTab =
+    activeSection === 'dashboard' || activeSection === 'receivables' || activeSection === 'gst';
+
   return (
     <div className="relative flex h-[100dvh] w-screen overflow-hidden bg-[#F1ECE2] text-[#161B17]">
-      {/* Desktop Permanent Left Sidebar (Metior / Claude Ergonomics) */}
+      {/* Desktop Permanent Left Sidebar */}
       <div className="hidden h-full w-[264px] shrink-0 border-r border-[#E2D9C7] lg:block">
         <AppSidebar
           activeSection={activeSection}
-          onSelectSection={(sec) => setActiveSection(sec)}
+          onSelectSection={navigateTopLevel}
           chats={chats}
           activeChatId={activeChatId}
           onSelectChat={(id) => void handleSelectChat(id)}
           onNewChat={handleNewChat}
           onToggleStar={(id) => void handleToggleStar(id)}
-          onResetDemo={() => void handleResetDemo()}
-          resetting={resetting}
+          onOpenSearch={() => setSearchOpen(true)}
+          profile={profile}
+          userName={currentUser.name}
           health={health}
+          reviewQueueCount={reviewQueue?.totalCount ?? 0}
           pendingCount={summary?.pendingCount ?? 0}
           overdueCount={summary?.receivablesSummary.overdueCount ?? 0}
         />
       </div>
 
-      {/* Mobile Claude-Style Slide-Out Sidebar Layer Underlay */}
+      {/* Mobile Claude-Style Slide-Out Sidebar Layer */}
       <div
         className={`fixed inset-y-0 left-0 z-30 w-[276px] transition-opacity duration-200 lg:hidden ${
           mobileDrawerOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
@@ -425,25 +594,27 @@ export function App() {
       >
         <AppSidebar
           activeSection={activeSection}
-          onSelectSection={(sec) => {
-            setActiveSection(sec);
-            setMobileDrawerOpen(false);
-          }}
+          onSelectSection={navigateTopLevel}
           chats={chats}
           activeChatId={activeChatId}
           onSelectChat={(id) => void handleSelectChat(id)}
           onNewChat={handleNewChat}
           onToggleStar={(id) => void handleToggleStar(id)}
-          onResetDemo={() => void handleResetDemo()}
-          resetting={resetting}
+          onOpenSearch={() => {
+            setMobileDrawerOpen(false);
+            setSearchOpen(true);
+          }}
+          profile={profile}
+          userName={currentUser.name}
           health={health}
+          reviewQueueCount={reviewQueue?.totalCount ?? 0}
           pendingCount={summary?.pendingCount ?? 0}
           overdueCount={summary?.receivablesSummary.overdueCount ?? 0}
           onCloseMobile={() => setMobileDrawerOpen(false)}
         />
       </div>
 
-      {/* Main Workspace Stage (smoothly pushes right & rounds on mobile drawer open, like Claude app) */}
+      {/* Main Workspace Stage */}
       <main
         className={`relative z-40 flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#F5EFE6] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           mobileDrawerOpen
@@ -460,100 +631,248 @@ export function App() {
           />
         )}
 
+        {/* Friendly Offline / Connection Recovery Banner */}
         {errorToast && (
-          <div className="z-50 flex items-center justify-between border-b border-[#F5C6C3] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#C2352B]">
+          <div className="z-50 flex items-center justify-between gap-3 border-b border-[#F5C6C3] bg-[#FEF2F2] px-4 py-2 text-xs font-medium text-[#C2352B]">
             <span>{errorToast}</span>
-            <button type="button" onClick={() => setErrorToast(null)} className="underline">
-              Dismiss
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void refreshWorkspace()}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#C2352B] px-2.5 py-1 text-[11px] font-semibold text-white"
+              >
+                <RefreshCw className="h-3 w-3" />
+                Retry
+              </button>
+              <button type="button" onClick={() => setErrorToast(null)} className="underline">
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Back Stack Bar when drilling in from Advisor, Review Queue, Search, or Alerts */}
+        {navStack.length > 0 && (
+          <div className="z-20 flex items-center border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-1.5">
+            <button
+              type="button"
+              onClick={goBack}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D] hover:underline"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to {navStack[navStack.length - 1] === 'agent' ? 'Advisor' : navStack[navStack.length - 1]}
             </button>
           </div>
         )}
 
-        {activeSection === 'agent' && (
-          <AgentView
-            messages={chatMessages}
-            loading={askingAgent}
-            voiceStatus={voiceStatus}
-            voiceDetail={voiceDetail}
-            audioLevel={audioLevel}
-            voiceId={voiceId}
-            onChangeVoiceId={setVoiceId}
-            samples={samples}
-            analyzing={analyzing}
-            onAskText={handleAskText}
-            onToggleLiveVoice={handleToggleLiveVoice}
-            onStopVoice={handleStopVoice}
-            onUploadFiles={handleUploadFiles}
-            onRunSample={handleRunSample}
-            onNewChat={handleNewChat}
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-            onOpenInvoice={handleOpenInvoice}
-            onOpenSection={(sec) => setActiveSection(sec)}
-            lastAnalyzedInvoice={lastAnalyzedInvoice}
-            liveReminderDraft={liveReminderDraft}
-            onWorkspaceRefresh={() => void refreshWorkspace()}
-          />
+        {/* Mobile Money Sub-Switcher when viewing Dashboard / Receivables / GST */}
+        {isMoneyTab && (
+          <div className="flex items-center gap-1.5 border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-2 lg:hidden">
+            {[
+              { id: 'dashboard' as const, label: 'Cash Forecast' },
+              { id: 'receivables' as const, label: 'Receivables' },
+              { id: 'gst' as const, label: 'GST & ITC' },
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setActiveSection(sub.id)}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  activeSection === sub.id
+                    ? 'bg-[#14532D] text-[#F5EFE6]'
+                    : 'border border-[#DFD5C2] bg-[#FBF8F3] text-[#3D4840]'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
         )}
 
-        {activeSection === 'dashboard' && (
-          <DashboardInsightsView
-            summary={summary}
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-            onAskMunim={handleAskFromAnyView}
-            onOpenInvoice={handleOpenInvoice}
-            onOpenSection={(sec) => setActiveSection(sec)}
-          />
-        )}
+        <div className="min-h-0 flex-1 overflow-hidden">
+          {activeSection === 'agent' && (
+            <AgentView
+              messages={chatMessages}
+              loading={askingAgent}
+              voiceStatus={voiceStatus}
+              voiceDetail={voiceDetail}
+              audioLevel={audioLevel}
+              voiceId={voiceId}
+              onChangeVoiceId={setVoiceId}
+              samples={samples}
+              analyzing={analyzing}
+              onAskText={handleAskText}
+              onToggleLiveVoice={handleToggleLiveVoice}
+              onStopVoice={handleStopVoice}
+              onUploadFiles={handleUploadFiles}
+              onRunSample={handleRunSample}
+              onNewChat={handleNewChat}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenInvoice={handleOpenInvoice}
+              onOpenSection={(sec) => navigateWithBack(sec)}
+              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
+              lastAnalyzedInvoice={lastAnalyzedInvoice}
+              liveReminderDraft={liveReminderDraft}
+              onWorkspaceRefresh={() => void refreshWorkspace()}
+            />
+          )}
 
-        {activeSection === 'documents' && (
-          <DocumentsReviewView
-            invoices={invoices}
-            activeInvoice={activeInvoice}
-            onSelectInvoice={(inv) => setActiveInvoice(inv)}
-            samples={samples}
-            analyzing={analyzing}
-            batchProgress={batchProgress}
-            submittingDecision={submittingDecision}
-            onUploadFiles={handleUploadFiles}
-            onRunSample={handleRunSample}
-            onRunBatchSamples={handleRunBatchSamples}
-            onDecision={handleDecision}
-            onAskAboutInvoice={(inv) =>
-              handleAskFromAnyView(
-                `Verify ${inv.supplierName} bill #${inv.invoiceNumberRaw} (${inv.grandTotalFormatted}) and explain if I should pay or hold.`,
-              )
-            }
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-          />
-        )}
+          {activeSection === 'queue' && (
+            <ReviewQueueView
+              queue={reviewQueue}
+              onOpenItem={handleOpenQueueItem}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+            />
+          )}
 
-        {activeSection === 'receivables' && (
-          <ReceivablesView
-            summary={summary}
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-            onAskMunim={handleAskFromAnyView}
-            onSummaryUpdated={(s) => setSummary(s)}
-            onWorkspaceRefresh={() => void refreshWorkspace()}
-          />
-        )}
+          {activeSection === 'dashboard' && (
+            <DashboardInsightsView
+              summary={summary}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onAskMunim={handleAskFromAnyView}
+              onOpenInvoice={handleOpenInvoice}
+              onOpenSection={(sec) => navigateWithBack(sec)}
+            />
+          )}
 
-        {activeSection === 'gst' && (
-          <GstReportsView
-            summary={summary}
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-            onAskMunim={handleAskFromAnyView}
-            onSummaryUpdated={(s) => setSummary(s)}
-          />
-        )}
+          {activeSection === 'documents' && (
+            <DocumentsReviewView
+              invoices={invoices}
+              activeInvoice={activeInvoice}
+              onSelectInvoice={(inv) => setActiveInvoice(inv)}
+              samples={samples}
+              analyzing={analyzing}
+              batchProgress={batchProgress}
+              submittingDecision={submittingDecision}
+              onUploadFiles={handleUploadFiles}
+              onRunSample={handleRunSample}
+              onRunBatchSamples={handleRunBatchSamples}
+              onDecision={handleDecision}
+              onAskAboutInvoice={(inv) =>
+                handleAskFromAnyView(
+                  `Verify ${inv.supplierName} bill #${inv.invoiceNumberRaw} (${inv.grandTotalFormatted}) and explain if I should pay or hold.`,
+                )
+              }
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+            />
+          )}
 
-        {activeSection === 'brain' && (
-          <CompanyBrainVendorsView
-            summary={summary}
-            onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-            onSummaryUpdated={(s) => setSummary(s)}
-            onAskMunim={handleAskFromAnyView}
-          />
-        )}
+          {activeSection === 'receivables' && (
+            <ReceivablesView
+              summary={summary}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onAskMunim={handleAskFromAnyView}
+              onSummaryUpdated={(s) => setSummary(s)}
+              onWorkspaceRefresh={() => void refreshWorkspace()}
+            />
+          )}
+
+          {activeSection === 'gst' && (
+            <GstReportsView
+              summary={summary}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onAskMunim={handleAskFromAnyView}
+              onSummaryUpdated={(s) => setSummary(s)}
+            />
+          )}
+
+          {activeSection === 'brain' && (
+            <CompanyBrainVendorsView
+              summary={summary}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onSummaryUpdated={(s) => setSummary(s)}
+              onAskMunim={handleAskFromAnyView}
+            />
+          )}
+
+          {activeSection === 'history' && (
+            <HistoryView
+              entries={historyEntries}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+            />
+          )}
+
+          {activeSection === 'settings' && (
+            <SettingsView
+              user={currentUser}
+              profile={profile}
+              members={members}
+              rules={rules}
+              onProfileSaved={(nextProfile, nextSummary) => {
+                setProfile(nextProfile);
+                setVoiceId(nextProfile.defaultVoiceId || 'en-in-advisor-3');
+                setSummary(nextSummary);
+                void refreshWorkspace();
+              }}
+              onMembersChanged={(nextMembers) => setMembers(nextMembers)}
+              onResetDemo={handleResetDemo}
+              resetting={resetting}
+              onLogout={handleLogout}
+              onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+            />
+          )}
+        </div>
+
+        {/* Mobile Bottom Tab Bar (<1024px) */}
+        <nav
+          aria-label="Mobile quick tabs"
+          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E2D9C7] bg-[#FBF8F3]/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
+        >
+          {[
+            { id: 'agent' as const, label: 'Advisor', icon: MessageSquareText, badge: 0 },
+            {
+              id: 'queue' as const,
+              label: 'Queue',
+              icon: ClipboardCheck,
+              badge: reviewQueue?.totalCount ?? 0,
+            },
+            {
+              id: 'documents' as const,
+              label: 'Bills',
+              icon: FileCheck2,
+              badge: summary?.pendingCount ?? 0,
+            },
+            {
+              id: 'dashboard' as const,
+              label: 'Money',
+              icon: LayoutDashboard,
+              badge: 0,
+            },
+            { id: 'history' as const, label: 'History', icon: History, badge: 0 },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active =
+              tab.id === 'dashboard' ? isMoneyTab : activeSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => navigateTopLevel(tab.id)}
+                className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium ${
+                  active ? 'text-[#14532D] font-semibold' : 'text-[#5D574C]'
+                }`}
+              >
+                <Icon className="h-4.5 w-4.5" />
+                <span>{tab.label}</span>
+                {tab.badge > 0 && (
+                  <span className="absolute right-2 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#14532D] px-1 text-[9px] font-bold text-[#F5EFE6]">
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <GlobalSearchModal
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onSelectBill={handleOpenInvoice}
+          onSelectChat={(id) => void handleSelectChat(id)}
+          onOpenSection={(sec) => navigateWithBack(sec)}
+        />
       </main>
     </div>
   );

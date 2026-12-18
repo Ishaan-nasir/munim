@@ -18,9 +18,10 @@ import {
   MicOff,
   Plus,
   ReceiptIndianRupee,
+  Search,
   Send,
+  Settings,
   ShieldAlert,
-  Sparkles,
   SquarePen,
   Upload,
 } from 'lucide-react';
@@ -31,15 +32,18 @@ import type {
   PaymentReminderDraft,
   SampleBill,
   StoredChatMessage,
+  WorkspaceAlertItem,
 } from '../lib/api';
 import { LiveVoiceStatus } from '../lib/live-voice';
+import { MunimMark } from './MunimMark';
 import { ReminderApprovalCard } from './ReminderApprovalCard';
+import { NotificationsBellPopover } from './SearchNotificationsBar';
 
 export const VOICE_OPTIONS = [
-  { id: 'en-in-advisor-3', label: 'Hinglish Advisor' },
-  { id: 'en-in-advisor-12', label: 'Veteran Munim-ji' },
-  { id: 'hi-in-advisor-12', label: 'Delhi Hindi Warm' },
-  { id: 'en-in-advisor-5', label: 'Calm Reassuring' },
+  { id: 'en-in-advisor-3', label: 'Kabir · Everyday CFO' },
+  { id: 'en-in-advisor-12', label: 'Raghu · Senior Munim-ji' },
+  { id: 'hi-in-advisor-12', label: 'Meera · Delhi Hindi' },
+  { id: 'en-in-advisor-5', label: 'Dev · Calm Counsel' },
 ] as const;
 
 interface AgentViewProps {
@@ -60,7 +64,12 @@ interface AgentViewProps {
   onNewChat: () => void;
   onOpenSidebarMobile: () => void;
   onOpenInvoice: (invoiceId: string) => void;
-  onOpenSection: (section: 'dashboard' | 'documents' | 'receivables' | 'gst' | 'brain') => void;
+  onOpenSection: (
+    section: 'dashboard' | 'documents' | 'receivables' | 'gst' | 'brain' | 'settings',
+  ) => void;
+  onOpenSearch: () => void;
+  alerts: WorkspaceAlertItem[];
+  onSelectAlert: (alert: WorkspaceAlertItem) => void;
   lastAnalyzedInvoice?: InvoiceRecord | null;
   liveReminderDraft?: PaymentReminderDraft | null;
   onWorkspaceRefresh: () => void;
@@ -103,6 +112,9 @@ export function AgentView({
   onOpenSidebarMobile,
   onOpenInvoice,
   onOpenSection,
+  onOpenSearch,
+  alerts,
+  onSelectAlert,
   lastAnalyzedInvoice,
   liveReminderDraft,
   onWorkspaceRefresh,
@@ -124,7 +136,7 @@ export function AgentView({
     voiceStatus === 'listening' || voiceStatus === 'speaking' || voiceStatus === 'connecting';
 
   const currentVoiceLabel =
-    VOICE_OPTIONS.find((v) => v.id === voiceId)?.label ?? 'Hinglish Advisor';
+    VOICE_OPTIONS.find((v) => v.id === voiceId)?.label ?? 'Kabir · Everyday CFO';
 
   const handleSubmit = async () => {
     const trimmed = draftInput.trim();
@@ -203,19 +215,40 @@ export function AgentView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onNewChat}
-          title="New conversation"
-          aria-label="New conversation"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#14532D] hover:bg-[#ECE3D3]"
-        >
-          <SquarePen className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            title="Search workspace"
+            aria-label="Search workspace"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+          <NotificationsBellPopover alerts={alerts} onSelectAlert={onSelectAlert} />
+          <button
+            type="button"
+            onClick={() => onOpenSection('settings')}
+            title="Business profile & settings"
+            aria-label="Settings"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
+          >
+            <Settings className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onNewChat}
+            title="New conversation"
+            aria-label="New conversation"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#14532D] hover:bg-[#ECE3D3]"
+          >
+            <SquarePen className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       {/* Main Scrollable Stage */}
-      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-44 sm:px-8">
+      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-44">
         <div className="mx-auto flex min-h-full max-w-2xl flex-col">
           {inputMode === 'voice' || isVoiceLive ? (
             /* Uncluttered Live Voice Focus State */
@@ -300,9 +333,7 @@ export function AgentView({
             /* Zero-Clutter Welcome Hero (exact Reference Screenshot 1 & 2 composition) */
             <div className="my-auto flex flex-col justify-between py-6">
               <div className="mx-auto mt-4 flex flex-col items-center text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#14532D]/10 text-[#14532D]">
-                  <Sparkles className="h-6 w-6 text-[#14532D]" />
-                </div>
+                <MunimMark size={52} />
                 <h1 className="mt-4 text-[26px] font-semibold tracking-tight text-[#161B17] sm:text-3xl">
                   Where should we start?
                 </h1>
@@ -496,7 +527,7 @@ export function AgentView({
         </div>
 
         {/* Interactive Controls Floating Above the Dotted Wave */}
-        <div className="pointer-events-auto absolute inset-x-0 bottom-4 mx-auto max-w-2xl px-4 sm:px-6">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-4">
           {/* Chat | Voice Mode Pill (exact Reference Screenshots 1 & 2) */}
           <div className="mb-2.5 flex justify-center">
             <div className="inline-flex rounded-full border border-[#DDD3C0] bg-[#FBF8F3]/95 p-0.5 text-xs shadow-xs backdrop-blur-sm">

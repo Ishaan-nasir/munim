@@ -256,6 +256,7 @@ export function buildWorkspaceFinancialSummary(
   brainFacts: readonly BrainFact[] = [],
   itcDecisions: Record<string, ItcDecision> = {},
   pastChats: readonly ChatSessionRecord[] = [],
+  openingCashPaise = DEFAULT_OPENING_CASH_PAISE,
 ): WorkspaceFinancialSummary {
   logCall('buildWorkspaceFinancialSummary', {
     invoiceCount: invoices.length,
@@ -429,7 +430,7 @@ export function buildWorkspaceFinancialSummary(
   const insights = computeWorkspaceInsights({
     invoices,
     receivables,
-    openingCashPaise: DEFAULT_OPENING_CASH_PAISE,
+    openingCashPaise,
     recurringDebits: getBaselineRecurringDebits(),
   });
 

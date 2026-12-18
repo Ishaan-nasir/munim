@@ -1,17 +1,32 @@
 {
-  "name": "Munim — AI Financial & GST Co-Pilot",
+  "name": "Munim",
   "short_name": "Munim",
-  "description": "Voice-first Indian SMB bill verification, GSTR-3B ITC shield, receivables follow-up, and vectorless advisor.",
+  "description": "Check a supplier bill before you pay: GSTIN, duplicates, totals and GST, explained in Hindi or English.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5EFE6",
   "theme_color": "#14532D",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }

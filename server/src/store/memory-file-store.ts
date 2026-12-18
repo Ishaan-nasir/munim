@@ -194,6 +194,7 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
       actor: 'owner',
       metadata: {
         decision: input.decision,
+        actorLabel: input.actorLabel || 'owner',
         ...(input.note ? { note: input.note } : {}),
       },
       createdAt: now,
@@ -205,7 +206,12 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
     return { invoice: structuredClone(updated), auditEvent: structuredClone(auditEvent) };
   }
 
-  async voidInvoice(workspaceId: string, invoiceId: string, reason: string): Promise<DecisionOutput> {
+  async voidInvoice(
+    workspaceId: string,
+    invoiceId: string,
+    reason: string,
+    actorLabel?: string,
+  ): Promise<DecisionOutput> {
     const existing = this.invoices.get(invoiceId);
     if (!existing || existing.workspaceId !== workspaceId) {
       throw new StoreNotFoundError(`Invoice ${invoiceId} not found`);
@@ -226,7 +232,7 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
       invoiceId,
       action: 'INVOICE_VOIDED',
       actor: 'owner',
-      metadata: { reason },
+      metadata: { reason, actorLabel: actorLabel || 'owner' },
       createdAt: now,
     };
     this.invoices.set(updated.id, updated);
@@ -238,6 +244,14 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
   async recordAuditEvent(event: AuditEvent): Promise<void> {
     this.auditEvents.push(structuredClone(event));
     this.flush();
+  }
+
+  async listAuditEvents(workspaceId: string, limit = 50): Promise<AuditEvent[]> {
+    return this.auditEvents
+      .filter((e) => e.workspaceId === workspaceId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((e) => structuredClone(e));
   }
 
   async seedDemoBaseline(workspaceId: string, reset: boolean): Promise<{ seededCount: number }> {

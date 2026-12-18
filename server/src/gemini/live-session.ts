@@ -15,10 +15,10 @@ import type { StoredChatMessage } from '../store/workspace-data.js';
 import { getV1BetaClient, withTimeout } from './client.js';
 
 export const MUNIM_VOICE_PRESETS = new Map<string, { label: string; lang: string }>([
-  ['en-in-advisor-3', { label: 'Hinglish Advisor (Clear)', lang: 'en-IN' }],
-  ['en-in-advisor-12', { label: 'Veteran Munim-ji', lang: 'en-IN' }],
-  ['hi-in-advisor-12', { label: 'Delhi Hindi Warm', lang: 'hi-IN' }],
-  ['en-in-advisor-5', { label: 'Calm Reassuring', lang: 'en-IN' }],
+  ['en-in-advisor-3', { label: 'Kabir (Everyday CFO · Hinglish)', lang: 'en-IN' }],
+  ['en-in-advisor-12', { label: 'Raghu (Senior Munim-ji · Hinglish)', lang: 'en-IN' }],
+  ['hi-in-advisor-12', { label: 'Meera (Delhi Hindi · Warm)', lang: 'hi-IN' }],
+  ['en-in-advisor-5', { label: 'Dev (Calm Counsel · Hinglish)', lang: 'en-IN' }],
 ]);
 
 export const DEFAULT_MUNIM_VOICE_ID = 'en-in-advisor-3';

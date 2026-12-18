@@ -421,33 +421,164 @@ function baseHeaders(isJson = false): Record<string, string> {
   return headers;
 }
 
+export class NetworkOfflineError extends Error {
+  constructor(message = 'Unable to reach Munim right now. Check your connection and try again.') {
+    super(message);
+    this.name = 'NetworkOfflineError';
+  }
+}
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+  role: 'owner' | 'accountant' | 'ca' | 'staff';
+  workspaceId: string;
+}
+
+export interface BusinessProfile {
+  workspaceId: string;
+  businessName: string;
+  legalName: string;
+  gstin: string;
+  pan: string;
+  homeStateCode: string;
+  financialYear: string;
+  filingFrequency: 'MONTHLY' | 'QRMP';
+  msmeUdyamNumber: string;
+  openingCashPaise: number;
+  defaultLanguage: 'hinglish' | 'en' | 'hi';
+  defaultVoiceId: string;
+  caEmail: string;
+  alertPreferences: {
+    highRiskBills: boolean;
+    gstDueReminders: boolean;
+    overdueReceivables: boolean;
+  };
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface WorkspaceMember {
+  id: string;
+  workspaceId: string;
+  name: string;
+  email: string;
+  role: 'owner' | 'accountant' | 'ca' | 'staff';
+  status: 'active' | 'invited';
+  invitedBy: string;
+  createdAt: string;
+}
+
+export interface ComplianceRulePack {
+  ruleKey: string;
+  title: string;
+  effectiveFrom: string;
+  effectiveTo?: string;
+  status: string;
+  value: string;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  user?: PublicUser;
+  workspaceId?: string;
+  profile?: BusinessProfile;
+  members?: WorkspaceMember[];
+}
+
+export interface ReviewQueueItem {
+  id: string;
+  kind: 'bill' | 'receivable' | 'gst';
+  title: string;
+  subtitle: string;
+  amountFormatted: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  targetId: string;
+  actionLabel: string;
+}
+
+export interface ReviewQueueResponse {
+  totalCount: number;
+  pendingBillsCount: number;
+  overdueReceivablesCount: number;
+  urgentFilingsCount: number;
+  items: ReviewQueueItem[];
+}
+
+export interface HistoryTimelineEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
+  actorLabel: string;
+  createdAt: string;
+}
+
+export interface WorkspaceAlertItem {
+  id: string;
+  category: 'bill' | 'gst' | 'receivable';
+  severity: 'HIGH' | 'MEDIUM';
+  title: string;
+  detail: string;
+  targetSection: 'documents' | 'gst' | 'receivables';
+  targetId?: string;
+}
+
+export interface WorkspaceSearchResponse {
+  bills: Array<{
+    id: string;
+    supplierName: string;
+    invoiceNumber: string;
+    amountFormatted: string;
+    status: string;
+    tier: string;
+  }>;
+  receivables: ReceivableRecord[];
+  filings: GstFilingRecord[];
+  brain: BrainFact[];
+  chats: Array<{ id: string; title: string; summaryNote: string; updatedAt: string }>;
+}
+
+async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, { credentials: 'same-origin', ...init });
+  } catch {
+    throw new NetworkOfflineError();
+  }
+}
+
 async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   const payload = (await res.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };
   };
   if (!res.ok) {
-    throw new Error(payload.error?.message || `HTTP ${res.status}`);
+    if (res.status >= 502 && !payload.error?.message) {
+      throw new NetworkOfflineError('Server temporarily unreachable. Please retry in a moment.');
+    }
+    throw new Error(payload.error?.message || `Request failed (${res.status})`);
   }
   return payload as T;
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch('/api/health', { headers: baseHeaders() });
+  const res = await apiFetch('/api/health', { headers: baseHeaders() });
   return parseJsonOrThrow<HealthResponse>(res);
 }
 
 export async function fetchSamples(): Promise<{ samples: SampleBill[] }> {
-  const res = await fetch('/api/samples', { headers: baseHeaders() });
+  const res = await apiFetch('/api/samples', { headers: baseHeaders() });
   return parseJsonOrThrow<{ samples: SampleBill[] }>(res);
 }
 
 export async function fetchInvoices(limit = 25): Promise<{ items: InvoiceRecord[]; mode: string }> {
-  const res = await fetch(`/api/invoices?limit=${limit}`, { headers: baseHeaders() });
+  const res = await apiFetch(`/api/invoices?limit=${limit}`, { headers: baseHeaders() });
   return parseJsonOrThrow<{ items: InvoiceRecord[]; mode: string }>(res);
 }
 
 export async function fetchAdvisorSummary(): Promise<WorkspaceSummary> {
-  const res = await fetch('/api/advisor/summary', { headers: baseHeaders() });
+  const res = await apiFetch('/api/advisor/summary', { headers: baseHeaders() });
   return parseJsonOrThrow<WorkspaceSummary>(res);
 }
 
@@ -763,7 +894,7 @@ export async function sendFallbackVoiceTurn(input: {
     return parseJsonOrThrow(res);
   }
 
-  const res = await fetch('/api/voice/turn', {
+  const res = await apiFetch('/api/voice/turn', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -771,6 +902,120 @@ export async function sendFallbackVoiceTurn(input: {
       ...(input.invoiceId ? { invoiceId: input.invoiceId } : {}),
       ...(input.voiceId ? { voiceId: input.voiceId } : {}),
     }),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchAuthMe(): Promise<AuthMeResponse> {
+  const res = await apiFetch('/api/auth/me', { headers: baseHeaders() });
+  return parseJsonOrThrow<AuthMeResponse>(res);
+}
+
+export async function loginWithEmail(input: { email: string; password: string }): Promise<AuthMeResponse> {
+  const res = await apiFetch('/api/auth/login', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow<AuthMeResponse>(res);
+}
+
+export async function registerAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+  businessName: string;
+  gstin?: string;
+}): Promise<AuthMeResponse> {
+  const res = await apiFetch('/api/auth/register', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow<AuthMeResponse>(res);
+}
+
+export async function signInDemo(): Promise<AuthMeResponse> {
+  const res = await apiFetch('/api/auth/demo', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+  return parseJsonOrThrow<AuthMeResponse>(res);
+}
+
+export async function logoutSession(): Promise<void> {
+  await apiFetch('/api/auth/logout', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+}
+
+export async function fetchSettingsProfile(): Promise<{
+  profile: BusinessProfile;
+  members: WorkspaceMember[];
+  rules: ComplianceRulePack[];
+}> {
+  const res = await apiFetch('/api/settings/profile', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function updateSettingsProfile(
+  patch: Partial<BusinessProfile>,
+): Promise<{ ok: boolean; profile: BusinessProfile; summary: WorkspaceSummary }> {
+  const res = await apiFetch('/api/settings/profile', {
+    method: 'PATCH',
+    headers: baseHeaders(true),
+    body: JSON.stringify(patch),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function inviteTeamMember(input: {
+  name: string;
+  email: string;
+  role: 'owner' | 'accountant' | 'ca' | 'staff';
+}): Promise<{ ok: boolean; member: WorkspaceMember; members: WorkspaceMember[] }> {
+  const res = await apiFetch('/api/settings/members', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function removeTeamMember(
+  memberId: string,
+): Promise<{ ok: boolean; members: WorkspaceMember[] }> {
+  const res = await apiFetch(`/api/settings/members/${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+    headers: baseHeaders(false),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchReviewQueue(): Promise<ReviewQueueResponse> {
+  const res = await apiFetch('/api/activity/review-queue', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchActivityHistory(): Promise<{ items: HistoryTimelineEntry[] }> {
+  const res = await apiFetch('/api/activity/history', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchNotifications(): Promise<{
+  unreadCount: number;
+  items: WorkspaceAlertItem[];
+}> {
+  const res = await apiFetch('/api/activity/notifications', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function searchWorkspace(q: string): Promise<WorkspaceSearchResponse> {
+  const res = await apiFetch(`/api/activity/search?q=${encodeURIComponent(q)}`, {
+    headers: baseHeaders(),
   });
   return parseJsonOrThrow(res);
 }

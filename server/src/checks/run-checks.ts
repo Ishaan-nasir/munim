@@ -42,6 +42,7 @@ export interface VerificationInput {
   duplicateMatch: DuplicateLookupMatch | null;
   priorApprovedPaise: readonly bigint[];
   extraChecks?: readonly CheckResult[];
+  homeStateCode?: string;
 }
 
 export interface VerificationOutput {
@@ -99,6 +100,7 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
     docFamily,
     arith.subtotalPaise,
     arith.taxTotalPaise,
+    input.homeStateCode,
   );
 
   // Check 4: Duplicate invoice check (from store lookup)

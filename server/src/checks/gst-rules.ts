@@ -59,6 +59,7 @@ export function checkGstRules(
   docFamily: DocumentFamily,
   subtotalPaise: bigint | null,
   taxTotalPaise: bigint,
+  homeStateCode?: string,
 ): CheckResult {
   logCall('checkGstRules', {
     invoiceNumber: invoice.invoiceNumber,
@@ -122,11 +123,12 @@ export function checkGstRules(
   }
 
   // Place of Supply determines intra vs inter-state under IGST Act Sec 7/8;
-  // fall back to buyer GSTIN state code only when Place of Supply is absent.
+  // fall back to buyer GSTIN state code, then workspace configured Home State if absent.
   const supplierState = (invoice.supplierGstin ?? '').trim().slice(0, 2);
   const buyerState =
     resolvePlaceOfSupplyStateCode(invoice.placeOfSupply) ||
     (invoice.buyerGstin ?? '').trim().slice(0, 2) ||
+    (homeStateCode ?? '').trim().slice(0, 2) ||
     '';
 
   if (/^\d{2}$/.test(supplierState) && /^\d{2}$/.test(buyerState) && taxTotalPaise > 0n) {

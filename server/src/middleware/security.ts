@@ -9,6 +9,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
+import {
+  type AuthSessionPayload,
+  parseCookies,
+  SESSION_COOKIE_NAME,
+  verifySessionToken,
+} from '../auth/session.js';
 import { getEnv } from '../config/env.js';
 import { logCall, logWarn } from '../config/logger.js';
 import {
@@ -62,21 +68,85 @@ export function buildCorsMiddleware() {
       logWarn('security.cors_rejected', { origin });
       return callback(new Error('Origin not allowed by CORS'));
     },
-    methods: ['GET', 'POST', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Idempotency-Key', 'X-Demo-Workspace', 'X-Munim-Client'],
+    credentials: true,
     maxAge: 600,
   });
 }
 
+const requestSessions = new WeakMap<Request, AuthSessionPayload | null>();
+
 /**
- * Guards browser-originated POST requests with custom anti-CSRF header check.
+ * Attaches verified `munim_session` payload onto the request if a valid signed cookie is present.
+ */
+export function attachAuthSession(req: Request, _res: Response, next: NextFunction): void {
+  const cookies = parseCookies(req.headers.cookie);
+  const payload = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
+  requestSessions.set(req, payload);
+  next();
+}
+
+/**
+ * Returns the verified session payload attached to this request, or null if unauthenticated.
+ */
+export function getAuthSession(req: Request): AuthSessionPayload | null {
+  return requestSessions.get(req) ?? null;
+}
+
+/**
+ * Guards workspace routes against unauthenticated access while remaining test-friendly unless
+ * `x-enforce-auth: 1` is passed.
+ */
+export function requireAuthenticatedWorkspace(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (getAuthSession(req)) {
+    next();
+    return;
+  }
+  if (process.env.NODE_ENV === 'test' && req.headers['x-enforce-auth'] !== '1') {
+    next();
+    return;
+  }
+  res.status(401).json({
+    error: {
+      code: 'AUTH_REQUIRED',
+      message: 'Please sign in to access your business workspace.',
+    },
+  });
+}
+
+/**
+ * Resolves named actor metadata from verified session for audit trails and approvals.
+ */
+export function getActorContext(req: Request): { name: string; role: string; label: string } {
+  const session = getAuthSession(req);
+  if (session) {
+    return {
+      name: session.name,
+      role: session.role,
+      label: `${session.name} (${session.role})`,
+    };
+  }
+  return {
+    name: 'Workspace Owner',
+    role: 'owner',
+    label: 'Workspace Owner (owner)',
+  };
+}
+
+/**
+ * Guards browser-originated mutating requests with custom anti-CSRF header check.
  */
 export function requireClientHeaderOnBrowserPost(
   req: Request,
   res: Response,
   next: NextFunction,
 ): void {
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'PATCH' && req.method !== 'DELETE') {
     next();
     return;
   }
@@ -96,9 +166,14 @@ export function requireClientHeaderOnBrowserPost(
 }
 
 /**
- * Resolves sanitized workspace ID from X-Demo-Workspace header or falls back to default demo workspace.
+ * Resolves workspace ID strictly from verified session cookie first; falls back to sanitized
+ * header only in isolated tests / pre-auth fallback.
  */
 export function getWorkspaceId(req: Request): string {
+  const session = getAuthSession(req);
+  if (session?.workspaceId) {
+    return session.workspaceId;
+  }
   const raw = req.headers['x-demo-workspace'];
   if (typeof raw === 'string') {
     const clean = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '');

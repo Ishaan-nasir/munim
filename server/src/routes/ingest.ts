@@ -30,11 +30,13 @@ import { triageUploadedDocument } from '../gemini/triage.js';
 import {
   acquireAnalysisSlot,
   createRateLimiter,
+  getActorContext,
   getWorkspaceId,
   releaseAnalysisSlot,
   sniffAllowedMimeType,
 } from '../middleware/security.js';
 import { type InvoiceRecord, toInvoiceDto } from '../schemas/invoice.js';
+import { recordWorkspaceActivity } from '../store/account-store.js';
 import { getStore } from '../store/index.js';
 import {
   addWorkspaceBrainFact,
@@ -224,6 +226,16 @@ export function buildIngestRouter(): Router {
           });
 
           const b = await loadWorkspaceBundle(workspaceId);
+          const actor = getActorContext(req);
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'DOC_INGESTED_PAYABLE',
+            entityType: 'ingest',
+            entityId: record.id,
+            summary: `Ingested supplier bill ${record.supplierName} #${record.invoiceNumberRaw} (${record.grandTotalFormatted})`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
           res.status(201).json({
             routedTo: 'payables',
             modelUsed: extraction.modelUsed,
@@ -235,6 +247,7 @@ export function buildIngestRouter(): Router {
               b.brainFacts,
               b.itcDecisions,
               b.chats,
+              b.profile.openingCashPaise,
             ),
           });
           return;
@@ -274,6 +287,16 @@ export function buildIngestRouter(): Router {
           });
 
           const b = await loadWorkspaceBundle(workspaceId);
+          const actor = getActorContext(req);
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'DOC_INGESTED_RECEIVABLE',
+            entityType: 'ingest',
+            entityId: receivable.id,
+            summary: `Ingested sales invoice ${receivable.partyName} #${receivable.invoiceNumber} (${receivable.amountFormatted})`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
           res.status(201).json({
             routedTo: 'receivables',
             modelUsed: ext.modelUsed,
@@ -285,6 +308,7 @@ export function buildIngestRouter(): Router {
               b.brainFacts,
               b.itcDecisions,
               b.chats,
+              b.profile.openingCashPaise,
             ),
           });
           return;
@@ -313,6 +337,16 @@ export function buildIngestRouter(): Router {
           });
 
           const b = await loadWorkspaceBundle(workspaceId);
+          const actor = getActorContext(req);
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'DOC_INGESTED_GST',
+            entityType: 'ingest',
+            entityId: filing.id,
+            summary: `Ingested ${filing.returnType} (${filing.periodLabel}) status ${filing.status}`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
           res.status(201).json({
             routedTo: 'gst_filings',
             modelUsed: ext.modelUsed,
@@ -324,6 +358,7 @@ export function buildIngestRouter(): Router {
               b.brainFacts,
               b.itcDecisions,
               b.chats,
+              b.profile.openingCashPaise,
             ),
           });
           return;
@@ -336,6 +371,16 @@ export function buildIngestRouter(): Router {
           category: ext.data.category,
         });
         const b = await loadWorkspaceBundle(workspaceId);
+        const actor = getActorContext(req);
+        await recordWorkspaceActivity({
+          workspaceId,
+          action: 'DOC_INGESTED_BRAIN',
+          entityType: 'ingest',
+          entityId: fact.id,
+          summary: `Ingested business document note: ${fact.text.slice(0, 80)}`,
+          actorName: actor.name,
+          actorRole: actor.role,
+        });
         res.status(201).json({
           routedTo: 'company_brain',
           modelUsed: ext.modelUsed,
@@ -347,6 +392,7 @@ export function buildIngestRouter(): Router {
             b.brainFacts,
             b.itcDecisions,
             b.chats,
+            b.profile.openingCashPaise,
           ),
         });
       } catch (err) {
@@ -401,6 +447,16 @@ export function buildIngestRouter(): Router {
           kind,
           store: getStore(),
         });
+        const actor = getActorContext(req);
+        await recordWorkspaceActivity({
+          workspaceId,
+          action: 'CSV_BULK_IMPORT',
+          entityType: 'ingest',
+          entityId: result.kind,
+          summary: `Imported ${result.importedCount} ${result.kind} rows via CSV (${result.flaggedCount} flagged)`,
+          actorName: actor.name,
+          actorRole: actor.role,
+        });
         const b = await loadWorkspaceBundle(workspaceId);
         res.status(201).json({
           ok: true,
@@ -412,6 +468,7 @@ export function buildIngestRouter(): Router {
             b.brainFacts,
             b.itcDecisions,
             b.chats,
+            b.profile.openingCashPaise,
           ),
         });
       } catch (err) {
