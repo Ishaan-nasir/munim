@@ -22,9 +22,9 @@ Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsAp
 
 <br/><br/>
 
-<img src="docs/media/hero-check.svg" width="880" alt="Munim scanning a Shree Balaji Traders GST invoice, verifying arithmetic and mod-36 GSTIN checksums in integer paise, speaking a Hindi HIGH RISK verdict over Gemini Live API, and recording the owner's Reject decision in Firestore"/>
+<img src="docs/media/hero-check.svg" width="880" alt="Munim scanning a Shree Balaji Traders GST invoice, flagging an invalid GSTIN check digit and duplicate bill in integer paise, speaking a Hindi warning, and logging the owner's Reject tap to Firestore"/>
 <br/>
-<sub><i>End-to-end verification: Gemini Vision extracts the bill, deterministic code catches the invalid GSTIN checksum and duplicate invoice in integer paise, Munim explains the flags in Hindi voice, and the owner explicitly approves or rejects.</i></sub>
+<sub>Gemini reads the invoice, backend code checks totals, GSTIN, and past bills in integer paise, Munim speaks the flags in Hindi, and the owner taps Approve or Reject.</sub>
 
 </div>
 
@@ -108,15 +108,15 @@ Indian small business owners approve supplier payments every day between shop-fl
 
 <div align="center">
 
-<img src="docs/media/checks.svg" width="880" alt="Munim deterministic verification engine: Gemini Vision outputs structured JSON, the backend casts currency to integer paise with zero LLM math, runs all six independent checks, and calculates a deterministic HIGH RISK verdict"/>
+<img src="docs/media/checks.svg" width="880" alt="Three-band verification flow: Gemini extracts raw bill strings, backend code casts totals to BigInt paise (4956000n), runs six checks, and scores the bill HIGH RISK"/>
 <br/>
-<sub><b>1. Pure-code verification (integer paise):</b> Gemini extracts raw bill fields into JSON; backend code casts rupees to integer paise, runs all six independent checks, and computes a reproducible risk verdict with zero LLM math.</sub>
+<sub><b>1. Gemini reads. Code checks the money.</b> Raw bill strings are cast to <code>BigInt</code> paise (<code>4956000n</code>) before six backend checks compute the risk score.</sub>
 
 <br/><br/>
 
-<img src="docs/media/voice-approve.svg" width="880" alt="Munim Gemini Live API voice and owner approval gate: owner asks in Hindi, Live API calls get_invoice_verdict on the backend, narrates only verified flags, and writes the owner's Reject decision with timestamp to Firestore"/>
+<img src="docs/media/voice-approve.svg" width="880" alt="Two-stage voice check: owner asks in Hindi, gemini-4-live calls get_invoice_verdict for verified JSON, speaks the warning in Hinglish, and logs the owner's Reject tap to Firestore"/>
 <br/>
-<sub><b>2. Grounded Hindi/English voice &amp; owner approval gate:</b> Gemini Live API fetches the backend verdict via function calling before speaking, narrates only code-verified flags, and waits for an explicit owner tap before recording the timestamped audit trail in Cloud Firestore.</sub>
+<sub><b>2. Voice check &amp; owner approval gate.</b> <code>gemini-4-live</code> calls <code>get_invoice_verdict()</code> before speaking, narrates only verified flags, and waits for an explicit tap before saving to Firestore.</sub>
 
 <br/><br/>
 

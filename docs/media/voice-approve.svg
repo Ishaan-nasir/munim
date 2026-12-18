@@ -1,243 +1,160 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 460" width="880" height="460" role="img" aria-label="Munim Gemini Live API voice and owner approval gate">
-  <title>Munim Gemini Live API voice and owner approval gate</title>
-  <desc>Looping illustration of Munim&apos;s Hindi/English Gemini Live API voice workflow using function calling to fetch code-verified verdicts before speaking, followed by the owner tapping Reject and saving a timestamped audit record to Cloud Firestore.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 460" width="880" height="460" role="img" aria-label="Munim Gemini Live voice check and owner approval gate">
+  <title>Munim Gemini Live voice check and owner approval gate</title>
+  <desc>Two-stage workflow showing the owner asking in Hindi, gemini-4-live calling get_invoice_verdict() for verified backend JSON, speaking the grounded Hinglish warning, and saving the owner&apos;s Reject tap to Firestore.</desc>
   <defs>
-    <clipPath id="voiceViewport">
-      <rect x="18" y="18" width="844" height="424" rx="16"/>
-    </clipPath>
-    <linearGradient id="bezelGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#1e293b"/>
-      <stop offset="100%" stop-color="#0f172a"/>
-    </linearGradient>
-    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
-      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.05"/>
+    <filter id="paperShadow" x="-3%" y="-3%" width="106%" height="110%">
+      <feDropShadow dx="0" dy="1" stdDeviation="2" flood-color="#141413" flood-opacity="0.04"/>
     </filter>
     
-    <linearGradient id="micGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#7c3aed"/>
-      <stop offset="100%" stop-color="#4f46e5"/>
-    </linearGradient>
   </defs>
 
-  <!-- Outer dark tablet bezel -->
-  <rect x="6" y="6" width="868" height="448" rx="28" fill="url(#bezelGrad)" stroke="#334155" stroke-width="1.2"/>
-  <rect x="14" y="14" width="852" height="432" rx="20" fill="#020617" opacity="0.5"/>
+  <!-- Crisp studio sheet -->
+  <rect x="1" y="1" width="878" height="458" rx="12" fill="#FAFAF7" stroke="#DFDCD3" stroke-width="1"/>
 
-  <!-- Inner clipped application viewport -->
-  <g clip-path="url(#voiceViewport)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
-    <rect x="18" y="18" width="844" height="424" fill="#fbfaf6"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+    <!-- Quiet editorial header -->
+    <text x="36" y="34" font-size="16" font-weight="700" fill="#141413" letter-spacing="-0.2">&#8377; Munim</text>
+    <text x="116" y="34" font-size="13.5" fill="#7A766D">Voice check &amp; approval gate</text>
+    <text x="844" y="34" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" fill="#4A4741">INV-2026-0418 &#183; &#8377;49,560</text>
+    <line x1="36" y1="52" x2="844" y2="52" stroke="#E5E2DA" stroke-width="1"/>
 
-    <!-- Top navigation bar -->
-    <rect x="18" y="18" width="844" height="39" fill="#ffffff"/>
-    <line x1="18" y1="57" x2="862" y2="57" stroke="#e2e8f0" stroke-width="1"/>
+    <!-- Scene content -->
     
+    <!-- Stage 1 (Left): Owner voice & backend tool call -->
+    <text x="36" y="90" font-size="13" font-weight="600" fill="#7A766D">Owner &#183; Hindi voice</text>
+    <rect x="344.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;12.5;5.8;15.4;6.7;11.8;3.8;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;79.8;83.1;78.3;82.7;80.1;84.1;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="351.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.1;9.0;15.0;6.4;14.1;7.4;4.2;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.5;81.5;78.5;82.8;79.0;82.3;83.9;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="359.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;4.2;14.7;7.7;12.8;5.4;14.4;4.2;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.9;78.7;82.2;79.6;83.3;78.8;83.9;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="366.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.8;7.0;13.8;8.3;15.4;6.4;3.8;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.1;82.5;79.1;81.8;78.3;82.8;84.1;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="374.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;11.5;5.4;13.4;7.7;10.9;3.8;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;80.2;83.3;79.3;82.2;80.5;84.1;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="381.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;12.5;5.8;15.4;6.7;11.8;3.8;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;79.8;83.1;78.3;82.7;80.1;84.1;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="389.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.1;9.0;15.0;6.4;14.1;7.4;4.2;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.5;81.5;78.5;82.8;79.0;82.3;83.9;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="396.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;4.2;14.7;7.7;12.8;5.4;14.4;4.2;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.9;78.7;82.2;79.6;83.3;78.8;83.9;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="404.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.8;7.0;13.8;8.3;15.4;6.4;3.8;3.5;3.5" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.1;82.5;79.1;81.8;78.3;82.8;84.1;84.2;84.2" keyTimes="0;0.029;0.035;0.0625;0.09;0.1175;0.145;0.1725;0.2;0.206;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.029;0.043;0.192;0.208;1" dur="10s" repeatCount="indefinite"/></rect>
+
+    <!-- Owner spoken prompt -->
     <g>
-      <rect x="32" y="26" width="22" height="22" rx="6" fill="#0f172a"/>
-      <text x="43" y="41.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">&#8377;</text>
-      <text x="62" y="41.5" font-size="14" font-weight="700" fill="#0f172a" letter-spacing="-0.2">Munim</text>
-    </g>
-    <text x="120" y="41.5" font-size="12.5" font-weight="600" fill="#475569">Gemini Live API &#183; Voice &amp; Owner Gate</text>
-    <rect x="634" y="26" width="214" height="22" rx="11" fill="#f5f3ff" stroke="#ddd6fe"/>
-    <text x="741" y="40.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#6d28d9">Grounded Voice &#183; Human-in-the-Loop</text>
-
-    <!-- Main scene content -->
-    
-    <!-- Left Panel: Mobile Phone Voice Card -->
-    <g filter="url(#cardShadow)">
-      <rect x="36" y="68" width="228" height="336" rx="24" fill="#0f172a" stroke="#334155" stroke-width="1.4"/>
-    </g>
-    <rect x="44" y="76" width="212" height="320" rx="18" fill="#ffffff"/>
-    <!-- Speaker notch -->
-    <rect x="122" y="83" width="56" height="4.5" rx="2.25" fill="#e2e8f0"/>
-
-    <!-- Phone app header -->
-    <text x="58" y="106" font-size="11" font-weight="700" fill="#0f172a">&#8377; Munim Voice</text>
-    <circle cx="212" cy="102" r="3.5" fill="#10b981"/>
-    <text x="220" y="105.5" font-size="9" font-weight="700" fill="#059669">LIVE</text>
-
-    <!-- Active bill context strip -->
-    <rect x="56" y="116" width="188" height="34" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
-    <text x="65" y="130" font-size="10" font-weight="700" fill="#0f172a">Shree Balaji Traders</text>
-    <text x="65" y="143" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" fill="#64748b">#INV-2026-0418 &#183; &#8377;49,560</text>
-
-    <!-- Owner speech bubble -->
-    <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.04;0.0636;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="60" y="160" width="184" height="58" rx="12" fill="#eff6ff" stroke="#bfdbfe"/>
-      <text x="72" y="176" font-size="8.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.4">OWNER &#183; HINDI VOICE</text>
-      <text x="72" y="193" font-size="11.5" font-weight="700" fill="#0f172a">&quot;Kya galat hai is</text>
-      <text x="72" y="209" font-size="11.5" font-weight="700" fill="#0f172a">bill mein?&quot;</text>
-    </g>
-
-    <!-- Animated audio waveform bars -->
-    <g>
-      <rect x="76.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;9.5;34.2;15.2;38.0;13.3;32.3;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;247.2;234.9;244.4;233.0;245.3;235.8;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="88.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;15.2;24.7;38.0;17.1;36.1;19.0;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;244.4;239.7;233.0;243.4;233.9;242.5;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="100.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;11.4;38.0;20.9;32.3;13.3;36.1;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;246.3;233.0;241.6;235.8;245.3;233.9;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="112.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;19.0;15.2;36.1;19.0;38.0;17.1;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;242.5;244.4;233.9;242.5;233.0;243.4;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="124.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;9.5;30.4;13.3;34.2;19.0;28.5;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;247.2;236.8;245.3;234.9;242.5;237.8;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="136.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;9.5;34.2;15.2;38.0;13.3;32.3;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;247.2;234.9;244.4;233.0;245.3;235.8;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="148.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;15.2;24.7;38.0;17.1;36.1;19.0;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;244.4;239.7;233.0;243.4;233.9;242.5;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="160.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;11.4;38.0;20.9;32.3;13.3;36.1;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;246.3;233.0;241.6;235.8;245.3;233.9;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="172.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;19.0;15.2;36.1;19.0;38.0;17.1;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;242.5;244.4;233.9;242.5;233.0;243.4;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="184.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;9.5;30.4;13.3;34.2;19.0;28.5;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;247.2;236.8;245.3;234.9;242.5;237.8;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="196.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;9.5;34.2;15.2;38.0;13.3;32.3;9.5;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;247.2;234.9;244.4;233.0;245.3;235.8;247.2;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="208.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;15.2;24.7;38.0;17.1;36.1;19.0;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;244.4;239.7;233.0;243.4;233.9;242.5;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="220.0" y="247.8" width="5.5" height="8.4" rx="2.8" fill="#7c3aed"><animate attributeName="height" values="8.4;8.4;11.4;38.0;20.9;32.3;13.3;36.1;11.4;8.4;8.4" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="247.8;247.8;246.3;233.0;241.6;235.8;245.3;233.9;246.3;247.8;247.8" keyTimes="0;0.0409;0.0455;0.0743;0.103;0.1318;0.1606;0.1894;0.2182;0.2227;1" dur="11s" repeatCount="indefinite"/></rect>
-    </g>
-
-    <!-- Pulsing Mic button -->
-    <g>
-      <circle cx="150" cy="326" r="24" fill="none" stroke="#7c3aed" stroke-width="2" opacity="0">
-        <animate attributeName="r" values="24;40;42;24" keyTimes="0;0.1273;0.2273;1" dur="11s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0.55;0;0;0.55" keyTimes="0;0.1273;0.2273;1" dur="11s" repeatCount="indefinite"/>
-      </circle>
-      <circle cx="150" cy="326" r="24" fill="none" stroke="#7c3aed" stroke-width="1.5" opacity="0">
-        <animate attributeName="r" values="24;24;40;42;24" keyTimes="0;0.0636;0.1909;0.2545;1" dur="11s" repeatCount="indefinite"/>
-        <animate attributeName="opacity" values="0;0.45;0;0;0" keyTimes="0;0.0636;0.1909;0.2545;1" dur="11s" repeatCount="indefinite"/>
-      </circle>
-      <circle cx="150" cy="326" r="24" fill="url(#micGrad)"/>
-      <rect x="145" y="314" width="10" height="16" rx="5" fill="#ffffff"/>
-      <path d="M140.5 325.5 A9.5 9.5 0 0 0 159.5 325.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-      <line x1="150" y1="335" x2="150" y2="340" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
-    </g>
-    <text x="150" y="376" text-anchor="middle" font-size="9.5" font-weight="600" fill="#64748b">Hindi / English &#183; Gemini Live</text>
-    <!-- Connector from phone to Step 1 -->
-    <line x1="264" y1="118" x2="284" y2="118" stroke="#c4b5fd" stroke-width="2"/>
-    <polygon points="281,113.5 289,118 281,122.5" fill="#7c3aed"/>
-
-    <!-- Step 1: Function Calling pill card -->
-    <g filter="url(#cardShadow)">
-      <rect x="289" y="74" width="252" height="84" rx="11" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+      <animate attributeName="opacity" values="1.0;1.0;0;0;1.0;1.0" keyTimes="0;0.028;0.044;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="36" y="128" font-size="22" font-weight="700" fill="#B2AEA4" letter-spacing="-0.3">&quot;Ye bill pay karun?&quot;</text>
     </g>
     <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.1627;0.1864;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="289" y="74" width="252" height="84" rx="11" fill="#f5f3ff" stroke="#c4b5fd" stroke-width="1.4"/>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.03;0.05;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="36" y="128" font-size="22" font-weight="700" fill="#141413" letter-spacing="-0.3">&quot;Ye bill pay karun?&quot;</text>
     </g>
-    <text x="302" y="94" font-size="9.5" font-weight="700" fill="#6d28d9" letter-spacing="0.4">1. LIVE API FUNCTION CALL</text>
-    <rect x="300" y="103" width="230" height="43" rx="7" fill="#ffffff" stroke="#ddd6fe"/>
-    <text x="309" y="119" font-size="9.5" font-weight="700" fill="#7c3aed">Live API &#8594; Backend Tool</text>
-    <text x="309" y="137" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700" fill="#0f172a">get_invoice_verdict(&quot;INV-0418&quot;)</text>
+    <text x="36" y="152" font-size="13" fill="#4A4741">Shree Balaji Traders &#183; &#8377;49,560</text>
 
-    <!-- Downward arrow from Step 1 to Step 2 -->
-    <line x1="415" y1="158" x2="415" y2="196" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 3"/>
-    <polygon points="410.5,193 415,201 419.5,193" fill="#2563eb"/>
-    <circle cx="415" cy="162" r="4" fill="#7c3aed" opacity="0">
-      <animate attributeName="cy" values="162;162;194;194" keyTimes="0;0.2091;0.2909;1" dur="11s" repeatCount="indefinite"/>
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.2045;0.2182;0.2818;0.2955;1" dur="11s" repeatCount="indefinite"/>
+    <!-- Quiet vertical flow connector into tool call -->
+    <line x1="48" y1="166" x2="48" y2="202" stroke="#D5D1C6" stroke-width="1.2"/>
+    <circle cx="48" cy="168" r="3" fill="#1D4ED8" opacity="0">
+      <animate attributeName="cy" values="168;168;200;200" keyTimes="0;0.185;0.255;1" dur="10s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.182;0.192;0.25;0.26;1" dur="10s" repeatCount="indefinite"/>
     </circle>
-    <text x="426" y="182" font-size="9.5" font-weight="600" fill="#64748b">Fetches code verdict</text>
+    <text x="64" y="188" font-size="13" fill="#7A766D"><tspan font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="600" fill="#1D4ED8">gemini-4-live</tspan> calls backend tool</text>
 
-    <!-- Step 2: Verified Backend JSON -->
-    <g filter="url(#cardShadow)">
-      <rect x="289" y="201" width="252" height="136" rx="11" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <!-- Verified JSON Card (clean light sheet, no heavy dark terminal) -->
+    <g filter="url(#paperShadow)">
+      <rect x="36" y="206" width="376" height="218" rx="6" fill="#FFFFFF" stroke="#E5E2DA" stroke-width="1"/>
     </g>
-    <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.29;0.3136;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="289" y="201" width="252" height="136" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
-    </g>
-    <text x="302" y="220" font-size="9.5" font-weight="700" fill="#1d4ed8" letter-spacing="0.4">2. VERIFIED BACKEND JSON</text>
-    <rect x="300" y="228" width="230" height="78" rx="7" fill="#0f172a"/>
-    <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10">
-      <text x="310" y="244" fill="#94a3b8">{</text>
-      <text x="322" y="259" fill="#fca5a5">&quot;verdict&quot;: &quot;HIGH&quot;,</text>
-      <text x="322" y="274" fill="#fde68a">&quot;flags&quot;: [&quot;bad_gstin&quot;,</text>
-      <text x="380" y="289" fill="#fde68a">&quot;duplicate&quot;]</text>
-      <text x="310" y="301" fill="#94a3b8">}</text>
-    </g>
-    <rect x="300" y="312" width="230" height="18" rx="5" fill="#ecfdf5"/>
-    <text x="415" y="324" text-anchor="middle" font-size="9.2" font-weight="700" fill="#065f46">Code-verified &#183; Never invented by LLM</text>
+    <rect x="36" y="206" width="376" height="218" rx="6" fill="none" stroke="#1D4ED8" stroke-width="1.5" opacity="0">
+      <animate attributeName="opacity" values="0;0;0.9;0.9;0;0" keyTimes="0;0.24;0.26;0.395;0.415;1" dur="10s" repeatCount="indefinite"/>
+    </rect>
 
-    <!-- Bottom grounding guarantee pill -->
-    <rect x="289" y="349" width="252" height="53" rx="10" fill="#f8fafc" stroke="#e2e8f0"/>
-    <text x="302" y="369" font-size="9.5" font-weight="700" fill="#475569" letter-spacing="0.3">3. GROUNDED EXPLANATION</text>
-    <text x="302" y="387" font-size="10.2" fill="#334155">Gemini only narrates returned JSON facts.</text>
+    <!-- Tool signature header -->
+    <text x="54" y="234" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13.5" font-weight="700" fill="#1D4ED8">get_invoice_verdict(&quot;INV-2026-0418&quot;)</text>
+    <line x1="36" y1="248" x2="412" y2="248" stroke="#ECE9E2" stroke-width="1"/>
 
-    <!-- Connector from Step 2 to Right Spoken Reply -->
-    <path d="M541 260 L552 260 L552 148 L562 148" fill="none" stroke="#c4b5fd" stroke-width="2"/>
-    <polygon points="559,143.5 567,148 559,152.5" fill="#7c3aed"/>
-    <circle cx="552" cy="260" r="4" fill="#2563eb" opacity="0">
-      <animate attributeName="cy" values="260;260;148;148" keyTimes="0;0.3727;0.4273;1" dur="11s" repeatCount="indefinite"/>
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.3682;0.3791;0.4209;0.4318;1" dur="11s" repeatCount="indefinite"/>
+    <!-- Pending JSON state -->
+    <g>
+      <animate attributeName="opacity" values="1.0;1.0;0;0;1.0;1.0" keyTimes="0;0.273;0.291;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="54" y="318" font-size="13.5" fill="#B2AEA4">Fetching code-verified verdict...</text>
+    </g>
+
+    <!-- Verified JSON payload (t=2.8s) -->
+    <g opacity="0" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13.5">
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.276;0.298;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="54" y="276" fill="#7A766D">{</text>
+      <text x="72" y="302" fill="#4A4741">&quot;verdict&quot;: <tspan fill="#C2352B" font-weight="700">&quot;HIGH_RISK&quot;</tspan>,</text>
+      <text x="72" y="328" fill="#4A4741">&quot;paise&quot;: <tspan fill="#141413" font-weight="700">4956000</tspan>,</text>
+      <text x="72" y="354" fill="#4A4741">&quot;flags&quot;: <tspan fill="#C2352B">[&quot;bad_gstin&quot;, &quot;duplicate&quot;]</tspan></text>
+      <text x="54" y="380" fill="#7A766D">}</text>
+    </g>
+
+    <line x1="54" y1="394" x2="394" y2="394" stroke="#ECE9E2" stroke-width="1"/>
+    <text x="54" y="413" font-size="12.5" fill="#7A766D">Verified backend facts &#183; voice model cannot alter totals</text>
+    <line x1="440" y1="70" x2="440" y2="424" stroke="#E5E2DA" stroke-width="1"/>
+    <circle cx="420" cy="315" r="3" fill="#1D4ED8" opacity="0">
+      <animate attributeName="cx" values="420;420;460;460" keyTimes="0;0.37;0.42;1" dur="10s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.368;0.382;0.408;0.422;1" dur="10s" repeatCount="indefinite"/>
     </circle>
-    <!-- Right Top Card: Munim Spoken Reply -->
-    <g filter="url(#cardShadow)">
-      <rect x="567" y="68" width="281" height="164" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    <!-- Stage 2 (Right): Spoken reply & Owner decision gate -->
+    <text x="468" y="90" font-size="13" font-weight="600" fill="#7A766D">Munim &#183; Spoken reply</text>
+    <rect x="776.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;12.5;5.8;15.4;6.7;11.8;3.8;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;79.8;83.1;78.3;82.7;80.1;84.1;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="783.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.1;9.0;15.0;6.4;14.1;7.4;4.2;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.5;81.5;78.5;82.8;79.0;82.3;83.9;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="791.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;4.2;14.7;7.7;12.8;5.4;14.4;4.2;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.9;78.7;82.2;79.6;83.3;78.8;83.9;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="798.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.8;7.0;13.8;8.3;15.4;6.4;3.8;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.1;82.5;79.1;81.8;78.3;82.8;84.1;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="806.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;11.5;5.4;13.4;7.7;10.9;3.8;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;80.2;83.3;79.3;82.2;80.5;84.1;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="813.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;3.8;12.5;5.8;15.4;6.7;11.8;3.8;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;84.1;79.8;83.1;78.3;82.7;80.1;84.1;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="821.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.1;9.0;15.0;6.4;14.1;7.4;4.2;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.5;81.5;78.5;82.8;79.0;82.3;83.9;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="828.5" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;4.2;14.7;7.7;12.8;5.4;14.4;4.2;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.9;78.7;82.2;79.6;83.3;78.8;83.9;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+    <rect x="836.0" y="84.2" width="3.0" height="3.5" rx="1.5" fill="#D5D1C6"><animate attributeName="height" values="3.5;3.5;5.8;7.0;13.8;8.3;15.4;6.4;3.8;3.5;3.5" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="y" values="84.2;84.2;83.1;82.5;79.1;81.8;78.3;82.8;84.1;84.2;84.2" keyTimes="0;0.429;0.435;0.4708;0.5067;0.5425;0.5783;0.6142;0.65;0.656;1" dur="10s" repeatCount="indefinite"/><animate attributeName="fill" values="#D5D1C6;#D5D1C6;#1D4ED8;#1D4ED8;#D5D1C6;#D5D1C6" keyTimes="0;0.429;0.443;0.642;0.658;1" dur="10s" repeatCount="indefinite"/></rect>
+
+    <!-- Spoken Hinglish response surface -->
+    <rect x="468" y="106" width="376" height="136" rx="6" fill="#F3F1EA"/>
+    <g>
+      <animate attributeName="opacity" values="1.0;1.0;0;0;1.0;1.0" keyTimes="0;0.418;0.436;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="488" y="178" font-size="13.5" fill="#B2AEA4">Waiting for get_invoice_verdict()...</text>
     </g>
     <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.4309;0.4545;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="567" y="68" width="281" height="164" rx="12" fill="#ffffff" stroke="#c4b5fd" stroke-width="1.5"/>
-      <path d="M567 80 Q567 68 579 68 L836 68 Q848 68 848 80 L848 100 L567 100 Z" fill="#f5f3ff"/>
-      <line x1="567" y1="100" x2="848" y2="100" stroke="#e9d5ff" stroke-width="1"/>
-      <circle cx="581" cy="84" r="4" fill="#7c3aed"/>
-      <text x="591" y="88" font-size="11" font-weight="700" fill="#6d28d9">Munim &#183; Spoken Reply</text>
-      <rect x="806.0" y="82.5" width="3.2" height="2.9" rx="1.6" fill="#7c3aed"><animate attributeName="height" values="2.9;2.9;3.2;11.7;5.2;13.0;4.5;11.0;3.2;2.9;2.9" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="82.6;82.6;82.4;78.2;81.4;77.5;81.8;78.5;82.4;82.6;82.6" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="812.4" y="82.5" width="3.2" height="2.9" rx="1.6" fill="#7c3aed"><animate attributeName="height" values="2.9;2.9;5.2;8.5;13.0;5.9;12.3;6.5;3.9;2.9;2.9" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="82.6;82.6;81.4;79.8;77.5;81.0;77.8;80.8;82.0;82.6;82.6" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="818.8" y="82.5" width="3.2" height="2.9" rx="1.6" fill="#7c3aed"><animate attributeName="height" values="2.9;2.9;3.9;13.0;7.2;11.0;4.5;12.3;3.9;2.9;2.9" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="82.6;82.6;82.0;77.5;80.4;78.5;81.8;77.8;82.0;82.6;82.6" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="825.2" y="82.5" width="3.2" height="2.9" rx="1.6" fill="#7c3aed"><animate attributeName="height" values="2.9;2.9;6.5;5.2;12.3;6.5;13.0;5.9;3.2;2.9;2.9" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="82.6;82.6;80.8;81.4;77.8;80.8;77.5;81.0;82.4;82.6;82.6" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/></rect>
-    <rect x="831.6" y="82.5" width="3.2" height="2.9" rx="1.6" fill="#7c3aed"><animate attributeName="height" values="2.9;2.9;3.2;10.4;4.5;11.7;6.5;9.8;3.2;2.9;2.9" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/><animate attributeName="y" values="82.6;82.6;82.4;78.8;81.8;78.2;80.8;79.1;82.4;82.6;82.6" keyTimes="0;0.4318;0.4364;0.4712;0.5061;0.5409;0.5757;0.6106;0.6455;0.65;1" dur="11s" repeatCount="indefinite"/></rect>
-
-      <!-- Verified flag citations -->
-      <rect x="579" y="108" width="118" height="19" rx="9.5" fill="#fef2f2" stroke="#fecaca"/>
-      <text x="638" y="120.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#991b1b">&#10007; bad_gstin</text>
-
-      <rect x="704" y="108" width="132" height="19" rx="9.5" fill="#fef2f2" stroke="#fecaca"/>
-      <text x="770" y="120.5" text-anchor="middle" font-size="9.2" font-weight="700" fill="#991b1b">&#10007; duplicate #0418</text>
-
-      <!-- Transcript -->
-      <text x="580" y="147" font-size="11" fill="#1e1b4b">&quot;Is bill mein do red flags hain:</text>
-      <text x="580" y="164" font-size="11" fill="#1e1b4b">GSTIN checksum galat hai aur</text>
-      <text x="580" y="181" font-size="11" fill="#1e1b4b">#0418 pehle pay ho chuka hai.</text>
-      <text x="580" y="199" font-size="11" font-weight="700" fill="#991b1b">Abhi payment mat kijiye.&quot;</text>
-      <text x="580" y="220" font-size="9.5" fill="#64748b">Grounded in verified backend flags</text>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.422;0.444;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="488" y="140" font-size="15" font-weight="500" fill="#141413"><tspan fill="#C2352B" font-weight="700">&quot;Mat pay kijiye.</tspan> GSTIN ka check</text>
+      <text x="488" y="166" font-size="15" font-weight="500" fill="#141413">digit galat hai, aur ye bill 14 Dec</text>
+      <text x="488" y="192" font-size="15" font-weight="500" fill="#141413">ko pehle pay ho chuka hai.&quot;</text>
+      <text x="488" y="224" font-size="12.5" fill="#7A766D">Narrates only verified tool output</text>
     </g>
 
-    <!-- Right Bottom Card: Explicit Owner Decision Gate -->
-    <g filter="url(#cardShadow)">
-      <rect x="567" y="244" width="281" height="160" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
-    </g>
-    <text x="581" y="266" font-size="12" font-weight="700" fill="#0f172a">Owner Decision Gate</text>
-    <text x="581" y="282" font-size="10" fill="#64748b">Nothing paid without yes &#183; Explicit tap</text>
+    <line x1="468" y1="264" x2="844" y2="264" stroke="#E5E2DA" stroke-width="1"/>
+
+    <!-- Human Decision Gate -->
+    <text x="468" y="294" font-size="15" font-weight="700" fill="#141413">Owner decision</text>
+    <text x="468" y="315" font-size="13" fill="#7A766D">Nothing moves without an explicit tap</text>
 
     <!-- Approve button -->
     <g>
-      <animate attributeName="opacity" values="1;1;0.35;0.35;1" keyTimes="0;0.6909;0.7091;0.9182;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="581" y="294" width="120" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.2"/>
-      <text x="641" y="316" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">Approve</text>
+      <animate attributeName="opacity" values="1;1;0.36;0.36;1" keyTimes="0;0.715;0.735;0.91;1" dur="10s" repeatCount="indefinite"/>
+      <rect x="468" y="334" width="178" height="42" rx="6" fill="#FFFFFF" stroke="#D5D1C6" stroke-width="1"/>
+      <text x="557" y="360" text-anchor="middle" font-size="14.5" font-weight="600" fill="#4A4741">Approve</text>
     </g>
 
     <!-- Reject button (outline before tap) -->
     <g>
-      <rect x="713" y="294" width="120" height="36" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4"/>
-      <text x="773" y="316" text-anchor="middle" font-size="12" font-weight="700" fill="#dc2626">Reject</text>
+      <rect x="666" y="334" width="178" height="42" rx="6" fill="#FFFFFF" stroke="#C2352B" stroke-width="1.5"/>
+      <text x="755" y="360" text-anchor="middle" font-size="14.5" font-weight="600" fill="#C2352B">Reject</text>
     </g>
 
-    <!-- Reject button (filled solid after tap at t=7.7s) -->
+    <!-- Reject button (filled vermilion after tap at t=7.25s) -->
     <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.6973;0.7109;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="713" y="294" width="120" height="36" rx="8" fill="#dc2626"/>
-      <text x="773" y="316" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">&#10003; Rejected</text>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.722;0.738;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <rect x="666" y="334" width="178" height="42" rx="6" fill="#C2352B"/>
+      <text x="755" y="360" text-anchor="middle" font-size="14.5" font-weight="600" fill="#FFFFFF">Rejected</text>
     </g>
 
-    <!-- Click ripple on Reject button at t=7.55s -->
-    <circle cx="773" cy="312" r="6" fill="none" stroke="#dc2626" stroke-width="2.5" opacity="0">
-      <animate attributeName="r" values="5;5;25;32;5" keyTimes="0;0.6836;0.7109;0.7318;1" dur="11s" repeatCount="indefinite"/>
-      <animate attributeName="opacity" values="0;0;0.85;0;0" keyTimes="0;0.6818;0.6891;0.7318;1" dur="11s" repeatCount="indefinite"/>
+    <!-- Subtle press ring on Reject -->
+    <circle cx="755" cy="355" r="8" fill="none" stroke="#C2352B" stroke-width="1.8" opacity="0">
+      <animate attributeName="r" values="6;6;28;32;6" keyTimes="0;0.712;0.742;0.762;1" dur="10s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;0.65;0;0" keyTimes="0;0.711;0.718;0.762;1" dur="10s" repeatCount="indefinite"/>
     </circle>
 
-    <!-- Firestore timestamped audit pill (pops in at t=8.0s) -->
-    <g opacity="0">
-      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.7218;0.7427;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
-      <rect x="581" y="344" width="252" height="46" rx="9" fill="#0f172a"/>
-      <circle cx="597" cy="367" r="5" fill="#ffca28"/>
-      <text x="610" y="363" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.2" font-weight="700" fill="#ffffff">Firestore &#183; REJECTED &#183; 12:04 IST</text>
-      <text x="610" y="379" font-size="9.5" fill="#94a3b8">Timestamped audit + full 6-check snapshot</text>
+    <!-- Audit trail status line -->
+    <g>
+      <animate attributeName="opacity" values="1.0;1.0;0;0;1.0;1.0" keyTimes="0;0.733;0.75;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <text x="468" y="410" font-size="13" fill="#7A766D">Waiting for owner tap...</text>
     </g>
-
-    <!-- Footer caption bar -->
-    <rect x="18" y="414" width="844" height="28" fill="#f4f2ec"/>
-    <line x1="18" y1="414" x2="862" y2="414" stroke="#e2e8f0" stroke-width="1"/>
-    <text x="440" y="432" text-anchor="middle" font-size="11" font-weight="500" fill="#475569">Gemini Live API calls backend tools for verified facts. No rupee moves without an explicit owner decision.</text>
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.738;0.76;0.91;0.97;1" dur="10s" repeatCount="indefinite"/>
+      <circle cx="473" cy="405.5" r="3.5" fill="#1F6F50"/>
+      <text x="486" y="410" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13.5" font-weight="700" fill="#141413">Rejected &#183; 12:04 IST</text>
+      <text x="844" y="410" text-anchor="end" font-size="13" fill="#4A4741">Saved to Firestore</text>
+    </g>
   </g>
 </svg>
