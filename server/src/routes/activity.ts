@@ -11,13 +11,14 @@ import { Router, type Request, type Response } from 'express';
 import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS } from '../config/models.js';
 import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
+import { listWorkspaceBankAlerts } from '../integrations/gmail-store.js';
 import { listWorkspaceActivity } from '../store/account-store.js';
 import { getStore } from '../store/index.js';
 import { loadWorkspaceBundle } from './advisor.js';
 
 export interface ReviewQueueItem {
   id: string;
-  kind: 'bill' | 'receivable' | 'gst';
+  kind: 'bill' | 'receivable' | 'gst' | 'bank_alert';
   title: string;
   subtitle: string;
   amountFormatted: string;
@@ -57,8 +58,28 @@ export function buildActivityRouter(): Router {
     const workspaceId = getWorkspaceId(req);
     logCall('GET /api/activity/review-queue', { workspaceId });
     try {
-      const b = await loadWorkspaceBundle(workspaceId);
+      const [b, bankAlerts] = await Promise.all([
+        loadWorkspaceBundle(workspaceId),
+        listWorkspaceBankAlerts(workspaceId),
+      ]);
       const items: ReviewQueueItem[] = [];
+
+      const pendingBankAlerts = bankAlerts.filter((a) => a.status === 'MATCHED_PENDING_CONFIRM');
+      for (const al of pendingBankAlerts) {
+        items.push({
+          id: `rq_bank_${al.id}`,
+          kind: 'bank_alert',
+          title: `${al.bankName} **${al.last4} ${al.side} · ${al.counterparty}`,
+          subtitle:
+            al.side === 'CREDIT'
+              ? `UTR ${al.referenceUtr} matches open receivable #${al.matchedReceivableNumber ?? 'invoice'} — confirm paid`
+              : `UTR ${al.referenceUtr} matches supplier bill #${al.matchedInvoiceNumber ?? 'bill'} — possible already-paid duplicate`,
+          amountFormatted: al.amountFormatted,
+          severity: al.side === 'DEBIT' ? 'HIGH' : 'MEDIUM',
+          targetId: al.id,
+          actionLabel: al.side === 'CREDIT' ? 'Confirm paid' : 'Inspect conflict',
+        });
+      }
 
       const riskRank = { HIGH: 0, MEDIUM: 1, LOW: 2 };
       const pendingBills = b.invoices
@@ -112,6 +133,7 @@ export function buildActivityRouter(): Router {
         pendingBillsCount: pendingBills.length,
         overdueReceivablesCount: overdueRec.length,
         urgentFilingsCount: urgentFilings.length,
+        bankAlertsCount: pendingBankAlerts.length,
         items,
       });
     } catch (err) {

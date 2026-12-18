@@ -73,7 +73,13 @@ export async function extractInvoiceFields(
         },
         {
           model: models.fast,
-          thinkingLevel: THINKING_LEVELS.extractPrinted,
+          thinkingLevel: THINKING_LEVELS.extractSecondary,
+          timeoutMs: TIMEOUTS_MS.extractFast,
+          escalated: true,
+        },
+        {
+          model: models.secondaryFallback,
+          thinkingLevel: THINKING_LEVELS.extractSecondary,
           timeoutMs: TIMEOUTS_MS.extractFast,
           escalated: true,
         },
@@ -90,6 +96,12 @@ export async function extractInvoiceFields(
           thinkingLevel: THINKING_LEVELS.extractPrinted,
           timeoutMs: TIMEOUTS_MS.extractFast,
           escalated: false,
+        },
+        {
+          model: models.secondaryFallback,
+          thinkingLevel: THINKING_LEVELS.extractSecondary,
+          timeoutMs: TIMEOUTS_MS.extractFast,
+          escalated: true,
         },
         {
           model: models.reasoning,

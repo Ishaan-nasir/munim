@@ -1,1 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Munim"><rect width="128" height="128" rx="30" fill="#14532D"/><path d="M18 30 C32 25 50 28 61 46 L61 100 C50 89 32 86 18 90 Z" fill="#F5EFE6"/><path d="M110 30 C96 25 78 28 67 46 L67 100 C78 89 96 86 110 90 Z" fill="#F5EFE6"/><g fill="none" stroke="#14532D" stroke-width="2.6" stroke-linecap="round" opacity=".55"><path d="M27 52 C36 49 45 50 53 56M27 63 C36 60 45 61 53 67M27 74 C36 71 45 72 53 78"/><path d="M101 52 C92 49 83 50 75 56M101 63 C92 60 83 61 75 67M101 74 C92 71 83 72 75 78"/></g><path d="M60 98 L60 118 L64 113.5 L68 118 L68 98 Z" fill="#C9A55C"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="munimBg" x1="14" y1="8" x2="114" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#14532D" />
+      <stop offset="100%" stop-color="#0B2A1A" />
+    </linearGradient>
+    <linearGradient id="munimBrass" x1="36" y1="22" x2="92" y2="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DFC17B" />
+      <stop offset="100%" stop-color="#B8903E" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#munimBg)" />
+  <rect x="7.5" y="7.5" width="113" height="113" rx="23.5" stroke="#C9A55C" stroke-opacity="0.32" stroke-width="1.5" />
+  <!-- Geometric Munim Ledger-Shield "M" -->
+  <path
+    d="M27 94V39.5C27 36.4 30.8 34.9 33 37.1L64 68.5L95 37.1C97.2 34.9 101 36.4 101 39.5V94"
+    stroke="#F5EFE6"
+    stroke-width="13.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Precision Brass Center Spine & Verification Node -->
+  <path d="M64 70V95" stroke="url(#munimBrass)" stroke-width="6.5" stroke-linecap="round" />
+  <circle cx="64" cy="33" r="6.5" fill="url(#munimBrass)" />
+</svg>

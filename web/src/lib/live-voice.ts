@@ -11,11 +11,14 @@ import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
 import {
   addBrainFact,
   type AdvisorCitation,
+  analyzeBill,
   askAdvisor,
   draftPaymentReminder,
   fetchAdvisorSummary,
+  fetchGmailStatus,
   fetchInvoices,
   fetchInvoiceVerdict,
+  type InvoiceRecord,
   mintVoiceSession,
   type PaymentReminderDraft,
   sendFallbackVoiceTurn,
@@ -41,6 +44,8 @@ export type LiveVoiceStatus =
   | 'fallback'
   | 'error';
 
+export type LiveVideoMode = 'none' | 'camera' | 'screen';
+
 export interface LiveVoiceCallbacks {
   onStatus: (status: LiveVoiceStatus, detail?: string) => void;
   onEntry: (entry: VoiceTranscriptEntry) => void;
@@ -48,6 +53,8 @@ export interface LiveVoiceCallbacks {
   onReminderDraft?: (draft: PaymentReminderDraft) => void;
   onWorkspaceChanged?: () => void;
   onSessionEnd?: (turns: VoiceTranscriptEntry[]) => void;
+  onVideoState?: (mode: LiveVideoMode, stream: MediaStream | null) => void;
+  onLiveInvoiceVerified?: (invoice: InvoiceRecord) => void;
 }
 
 /**
@@ -123,6 +130,12 @@ export class MunimVoiceController {
   private turnSeq = 0;
   private lastToolUsed: string | undefined = undefined;
   private lastTurnReminderDraft: PaymentReminderDraft | undefined = undefined;
+  private muted = false;
+  private videoMode: LiveVideoMode = 'none';
+  private facingMode: 'environment' | 'user' = 'environment';
+  private videoStream: MediaStream | null = null;
+  private videoEl: HTMLVideoElement | null = null;
+  private videoTimer: number | null = null;
 
   constructor(callbacks: LiveVoiceCallbacks) {
     this.callbacks = callbacks;
@@ -148,6 +161,142 @@ export class MunimVoiceController {
 
   public setVoiceId(voiceId: string): void {
     this.voiceId = voiceId;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.micStream) {
+      this.micStream.getAudioTracks().forEach((t) => {
+        t.enabled = !muted;
+      });
+    }
+    if (muted) {
+      this.callbacks.onLevel(0);
+    }
+  }
+
+  public getVideoMode(): LiveVideoMode {
+    return this.videoMode;
+  }
+
+  private async attachVideoStream(mode: 'camera' | 'screen', stream: MediaStream): Promise<void> {
+    this.stopVideo();
+    this.videoMode = mode;
+    this.videoStream = stream;
+
+    const vid = document.createElement('video');
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.srcObject = stream;
+    this.videoEl = vid;
+    await vid.play().catch(() => {});
+
+    stream.getVideoTracks().forEach((t) => {
+      t.onended = () => {
+        this.stopVideo();
+      };
+    });
+
+    this.callbacks.onVideoState?.(mode, stream);
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    this.videoTimer = window.setInterval(() => {
+      if (this.closed || !this.session || !this.videoEl || !ctx) return;
+      if (this.videoEl.videoWidth === 0 || this.videoEl.videoHeight === 0) return;
+      const targetW = 640;
+      const targetH = Math.max(240, Math.round((this.videoEl.videoHeight / this.videoEl.videoWidth) * targetW));
+      canvas.width = targetW;
+      canvas.height = targetH;
+      ctx.drawImage(this.videoEl, 0, 0, targetW, targetH);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+      const b64 = dataUrl.split(',')[1];
+      if (!b64) return;
+      try {
+        this.session.sendRealtimeInput({
+          video: {
+            data: b64,
+            mimeType: 'image/jpeg',
+          },
+        });
+      } catch {
+        // Ignore transient closing frame error
+      }
+    }, 1000);
+  }
+
+  public async startCamera(facing: 'environment' | 'user' = this.facingMode): Promise<void> {
+    this.facingMode = facing;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: facing },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+    await this.attachVideoStream('camera', stream);
+  }
+
+  public async flipCamera(): Promise<void> {
+    const next = this.facingMode === 'environment' ? 'user' : 'environment';
+    await this.startCamera(next);
+  }
+
+  public async startScreenShare(): Promise<void> {
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 2, max: 5 } },
+      audio: false,
+    });
+    await this.attachVideoStream('screen', stream);
+  }
+
+  public stopVideo(): void {
+    if (this.videoTimer !== null) {
+      window.clearInterval(this.videoTimer);
+      this.videoTimer = null;
+    }
+    if (this.videoStream) {
+      this.videoStream.getTracks().forEach((t) => t.stop());
+      this.videoStream = null;
+    }
+    if (this.videoEl) {
+      this.videoEl.srcObject = null;
+      this.videoEl = null;
+    }
+    if (this.videoMode !== 'none') {
+      this.videoMode = 'none';
+      this.callbacks.onVideoState?.('none', null);
+    }
+  }
+
+  public async captureHighResFrameFile(): Promise<File | null> {
+    if (!this.videoEl || this.videoEl.videoWidth === 0 || this.videoEl.videoHeight === 0) {
+      return null;
+    }
+    const canvas = document.createElement('canvas');
+    const targetW = Math.min(1440, this.videoEl.videoWidth);
+    const targetH = Math.round((this.videoEl.videoHeight / this.videoEl.videoWidth) * targetW);
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.drawImage(this.videoEl, 0, 0, targetW, targetH);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9),
+    );
+    if (!blob) return null;
+    return new File([blob], `live_bill_${Date.now()}.jpg`, { type: 'image/jpeg' });
+  }
+
+  public async triggerManualFrameVerify(): Promise<InvoiceRecord | null> {
+    const file = await this.captureHighResFrameFile();
+    if (!file) return null;
+    const res = await analyzeBill({ file, forceReanalyze: true });
+    this.activeInvoiceId = res.invoice.id;
+    this.callbacks.onLiveInvoiceVerified?.(res.invoice);
+    this.callbacks.onWorkspaceChanged?.();
+    return res.invoice;
   }
 
   private bumpIdleTimer(): void {
@@ -261,7 +410,7 @@ export class MunimVoiceController {
     this.processorNode = this.captureCtx.createScriptProcessor(2048, 1, 1);
 
     this.processorNode.onaudioprocess = (ev) => {
-      if (this.closed || !this.session) return;
+      if (this.closed || !this.session || this.muted) return;
       const input = ev.inputBuffer.getChannelData(0);
       let sum = 0;
       for (let i = 0; i < input.length; i += 1) {
@@ -402,6 +551,51 @@ export class MunimVoiceController {
             this.callbacks.onReminderDraft?.(ans.reminderDraft);
           }
           result = ans as unknown as Record<string, unknown>;
+        } else if (name === 'verify_live_frame') {
+          const file = await this.captureHighResFrameFile();
+          if (!file) {
+            result = { error: 'Camera or screenshare is not active right now. Ask the owner to tap Camera or Share Screen first.' };
+          } else {
+            const analyzed = await analyzeBill({ file, forceReanalyze: true });
+            const inv = analyzed.invoice;
+            this.activeInvoiceId = inv.id;
+            this.callbacks.onLiveInvoiceVerified?.(inv);
+            this.callbacks.onWorkspaceChanged?.();
+            const failed = inv.checks.filter((c) => !c.pass).map((c) => ({ check: c.check, detail: c.detail }));
+            result = {
+              verifiedByCode: true,
+              invoiceId: inv.id,
+              supplierName: inv.supplierName,
+              supplierGstin: inv.supplierGstin,
+              invoiceNumber: inv.invoiceNumberRaw,
+              grandTotal: inv.grandTotalFormatted,
+              riskTier: inv.verdict.tier,
+              score: inv.verdict.score,
+              rupeesAtRisk: inv.exposure?.totalAtRiskFormatted ?? '₹0',
+              failedChecks: failed,
+              explanationHinglish: inv.explanation.hi,
+              approveCardVisibleOnScreen: true,
+            };
+          }
+        } else if (name === 'get_bank_alerts_and_inbox') {
+          const st = await fetchGmailStatus();
+          result = {
+            registeredAccounts: st.bankAccounts.map((b) => `${b.bankName} **${b.last4}`),
+            bankPaidConflictsCount: st.bankPaidConflictsCount,
+            pendingCreditMatchesCount: st.pendingCreditMatchesCount,
+            alerts: st.alerts.slice(0, 6).map((a) => ({
+              id: a.id,
+              bank: `${a.bankName} **${a.last4}`,
+              side: a.side,
+              amount: a.amountFormatted,
+              counterparty: a.counterparty,
+              utr: a.referenceUtr,
+              txnDate: a.txnDate,
+              status: a.status,
+              matchedInvoiceNumber: a.matchedInvoiceNumber,
+              matchedReceivableNumber: a.matchedReceivableNumber,
+            })),
+          };
         }
         responses.push({ id: call.id, name: call.name, response: result });
       } catch (err) {
@@ -617,6 +811,8 @@ export class MunimVoiceController {
       this.session = null;
     }
     await this.stopAudioOnly();
+    this.stopVideo();
+    this.muted = false;
     this.callbacks.onStatus('idle');
     if (completedTurns.length > 0) {
       this.callbacks.onSessionEnd?.(completedTurns);

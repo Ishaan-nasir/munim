@@ -489,7 +489,7 @@ export interface AuthMeResponse {
 
 export interface ReviewQueueItem {
   id: string;
-  kind: 'bill' | 'receivable' | 'gst';
+  kind: 'bill' | 'receivable' | 'gst' | 'bank_alert';
   title: string;
   subtitle: string;
   amountFormatted: string;
@@ -503,7 +503,85 @@ export interface ReviewQueueResponse {
   pendingBillsCount: number;
   overdueReceivablesCount: number;
   urgentFilingsCount: number;
+  bankAlertsCount?: number;
   items: ReviewQueueItem[];
+}
+
+export interface BankAccountDigitConfig {
+  id: string;
+  workspaceId: string;
+  bankName: string;
+  accountKind: 'bank' | 'card';
+  last4: string;
+  label: string;
+  createdAt: string;
+}
+
+export interface BankAlertRecord {
+  id: string;
+  workspaceId: string;
+  sourceMessageId: string;
+  bankName: string;
+  last4: string;
+  accountKind: 'bank' | 'card';
+  side: 'DEBIT' | 'CREDIT';
+  amountPaise: number;
+  amountFormatted: string;
+  counterparty: string;
+  referenceUtr: string;
+  txnDate: string;
+  spfDkimVerified: boolean;
+  matchedInvoiceId?: string;
+  matchedInvoiceNumber?: string;
+  matchedReceivableId?: string;
+  matchedReceivableNumber?: string;
+  status: 'UNMATCHED' | 'MATCHED_PENDING_CONFIRM' | 'CONFIRMED' | 'DISMISSED';
+  rawSubject: string;
+  createdAt: string;
+}
+
+export interface GmailSyncSummary {
+  mode: 'oauth_gmail' | 'business_inbox_sync';
+  messagesScanned: number;
+  attachmentsImported: number;
+  bankAlertsParsed: number;
+  debitConflictsFound: number;
+  creditMatchesFound: number;
+  rejectedSecurityCount: number;
+  syncedAt: string;
+}
+
+export interface GmailStatusResponse {
+  oauthConfigured: boolean;
+  connection: {
+    status: 'disconnected' | 'pending' | 'connected' | 'reauth_required';
+    connectedEmail: string | null;
+    lastSyncAt: string | null;
+    lastSyncSummary: GmailSyncSummary | null;
+  };
+  bankAccounts: BankAccountDigitConfig[];
+  alerts: BankAlertRecord[];
+  pendingCreditMatchesCount: number;
+  bankPaidConflictsCount: number;
+}
+
+export interface BatchScanItemResult {
+  filename: string;
+  category: string;
+  status: 'IMPORTED' | 'FLAGGED' | 'IGNORED' | 'SKIPPED' | 'ERROR';
+  modelUsed: string;
+  summary: string;
+}
+
+export interface BatchScanResponse {
+  ok: boolean;
+  totalScanned: number;
+  ignoredNonFinancialCount: number;
+  importedCount: number;
+  flaggedCount: number;
+  gapsFilled: string[];
+  items: BatchScanItemResult[];
+  summary: WorkspaceSummary;
 }
 
 export interface HistoryTimelineEntry {
@@ -1016,6 +1094,97 @@ export async function fetchNotifications(): Promise<{
 export async function searchWorkspace(q: string): Promise<WorkspaceSearchResponse> {
   const res = await apiFetch(`/api/activity/search?q=${encodeURIComponent(q)}`, {
     headers: baseHeaders(),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function fetchGmailStatus(): Promise<GmailStatusResponse> {
+  const res = await apiFetch('/api/integrations/gmail/status', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function addBankAccountDigits(input: {
+  bankName: string;
+  accountKind: 'bank' | 'card';
+  last4: string;
+  label?: string;
+}): Promise<{ ok: boolean; account: BankAccountDigitConfig; bankAccounts: BankAccountDigitConfig[] }> {
+  const res = await apiFetch('/api/integrations/gmail/accounts', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function deleteBankAccountDigits(
+  id: string,
+): Promise<{ ok: boolean; bankAccounts: BankAccountDigitConfig[] }> {
+  const res = await apiFetch(`/api/integrations/gmail/accounts/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: baseHeaders(false),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function authorizeGmailOAuth(): Promise<{ authorizeUrl: string }> {
+  const res = await apiFetch('/api/integrations/gmail/authorize', { headers: baseHeaders() });
+  return parseJsonOrThrow(res);
+}
+
+export async function syncGmailInbox(mode: 'auto' | 'demo' = 'auto'): Promise<{
+  ok: boolean;
+  summary: GmailSyncSummary;
+  alerts: BankAlertRecord[];
+  importedInvoices: InvoiceRecord[];
+  summaryData: WorkspaceSummary;
+}> {
+  const res = await apiFetch('/api/integrations/gmail/sync', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify({ mode }),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function confirmBankAlert(
+  alertId: string,
+): Promise<{ ok: boolean; alert: BankAlertRecord; summary: WorkspaceSummary }> {
+  const res = await apiFetch(`/api/integrations/gmail/alerts/${encodeURIComponent(alertId)}/confirm`, {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function dismissBankAlert(alertId: string): Promise<{ ok: boolean; alert: BankAlertRecord }> {
+  const res = await apiFetch(`/api/integrations/gmail/alerts/${encodeURIComponent(alertId)}/dismiss`, {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function disconnectGmail(): Promise<{ ok: boolean }> {
+  const res = await apiFetch('/api/integrations/gmail/disconnect', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function scanBatchFolder(files: File[]): Promise<BatchScanResponse> {
+  const form = new FormData();
+  for (const f of files.slice(0, 20)) {
+    form.append('files', f, f.name);
+  }
+  const res = await apiFetch('/api/ingest/batch-scan', {
+    method: 'POST',
+    headers: baseHeaders(false),
+    body: form,
   });
   return parseJsonOrThrow(res);
 }

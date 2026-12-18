@@ -22,6 +22,7 @@ import {
 import { buildActivityRouter } from './routes/activity.js';
 import { buildAdvisorRouter } from './routes/advisor.js';
 import { buildAuthRouter } from './routes/auth.js';
+import { buildGmailRouter } from './routes/gmail.js';
 import { buildIngestRouter } from './routes/ingest.js';
 import { buildInvoicesRouter } from './routes/invoices.js';
 import { buildSamplesRouter } from './routes/samples.js';
@@ -64,6 +65,7 @@ export function createApp() {
   app.use('/api/advisor', requireAuthenticatedWorkspace, buildAdvisorRouter());
   app.use('/api/settings', requireAuthenticatedWorkspace, buildSettingsRouter());
   app.use('/api/activity', requireAuthenticatedWorkspace, buildActivityRouter());
+  app.use('/api/integrations/gmail', buildGmailRouter());
 
   // Serve built React/Vite SPA on the same origin in Cloud Run / built local runs
   const webDistDir = path.join(env.repoRoot, 'web', 'dist');

@@ -27,6 +27,24 @@ export type IngestDocCategory =
   | 'business_document'
   | 'unrelated';
 
+export type BatchScanCategory =
+  | 'supplier_bill'
+  | 'sales_invoice'
+  | 'gst_return'
+  | 'bank_alert'
+  | 'business_doc'
+  | 'ignore_non_financial';
+
+export interface BankAlertMediaExtract {
+  bankName: string;
+  last4: string;
+  side: 'DEBIT' | 'CREDIT';
+  amountRaw: string;
+  counterparty: string;
+  referenceUtr: string;
+  txnDate: string;
+}
+
 export interface SalesInvoiceExtract {
   partyName: string;
   partyGstin: string;
@@ -85,6 +103,16 @@ const businessDocSchema = z.object({
   category: z.enum(['rule', 'udyam', 'ca', 'vendor', 'general']).default('general'),
 });
 
+const bankAlertMediaSchema = z.object({
+  bankName: z.string().default('Bank Alert'),
+  last4: z.string().default(''),
+  side: z.enum(['DEBIT', 'CREDIT']).default('DEBIT'),
+  amountRaw: z.string().default('0'),
+  counterparty: z.string().default('Unknown Party'),
+  referenceUtr: z.string().default(''),
+  txnDate: z.string().default(''),
+});
+
 const SALES_JSON_SCHEMA = {
   type: 'object',
   properties: {
@@ -124,6 +152,20 @@ const BUSINESS_DOC_JSON_SCHEMA = {
     category: { type: 'string', enum: ['rule', 'udyam', 'ca', 'vendor', 'general'] },
   },
   required: ['summaryFact', 'category'],
+} as const;
+
+const BANK_ALERT_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    bankName: { type: 'string' },
+    last4: { type: 'string' },
+    side: { type: 'string', enum: ['DEBIT', 'CREDIT'] },
+    amountRaw: { type: 'string' },
+    counterparty: { type: 'string' },
+    referenceUtr: { type: 'string' },
+    txnDate: { type: 'string' },
+  },
+  required: ['bankName', 'side', 'amountRaw', 'counterparty'],
 } as const;
 
 /**
@@ -197,6 +239,87 @@ export async function classifyDocumentCategory(
       status: 'fallback',
       errorMessage: err instanceof Error ? err.message : String(err),
     });
+  return { category: 'supplier_bill', confidence: 0 };
+  }
+}
+
+/**
+ * Classifies mixed files in a folder/device dump using zero-token `gemini-decision-2` so
+ * non-financial screenshots, memes, and personal photos are dropped before spending extraction tokens.
+ */
+export async function classifyBatchDocument(
+  base64Data: string,
+  mimeType: string,
+  filename = '',
+): Promise<{ category: BatchScanCategory; confidence: number }> {
+  const model = getModels().decision;
+  logCall('classifyBatchDocument', { mimeType, filename, model });
+
+  if (isCircuitOpen(model)) {
+    return { category: 'supplier_bill', confidence: 0 };
+  }
+
+  const startedAt = Date.now();
+  try {
+    const aiBeta = getV1BetaClient();
+    const res = await withTimeout(
+      aiBeta.decisions.create({
+        model,
+        input: [
+          ...(filename ? [{ type: 'text' as const, text: `Filename: ${filename}` }] : []),
+          buildMediaInputBlock(base64Data, mimeType),
+        ],
+        questions: {
+          folder_category: {
+            type: 'choice' as const,
+            instructions: 'Classify this file from a business owner’s folder dump.',
+            criteria: {
+              supplier_bill:
+                'An incoming purchase bill, vendor tax invoice, rough kacha bill, credit note, or PO from a supplier.',
+              sales_invoice:
+                'An outbound sales invoice / customer bill issued TO a customer/buyer.',
+              gst_return:
+                'A GST portal filing receipt, GSTR-1, GSTR-3B summary, or ARN PDF.',
+              bank_alert:
+                'A bank debit/credit SMS/email screenshot, NEFT/RTGS/UPI payment advice, or bank alert PDF.',
+              business_doc:
+                'An Udyam MSME certificate, CA memo, GST registration certificate, or vendor agreement.',
+              ignore_non_financial:
+                'A personal photo, selfie, meme, chat sticker, blank page, wallpaper, or unrelated image.',
+            },
+          },
+        },
+      }),
+      TIMEOUTS_MS.decisionTriage,
+      'ingest.batch_classify',
+    );
+    recordModelSuccess(model);
+
+    const ans = res.answers?.folder_category;
+    const category =
+      ans?.type === 'choice' ? (ans.choice as BatchScanCategory) : 'supplier_bill';
+    const confidence = ans?.type === 'choice' ? (ans.confidence ?? 0) : 0;
+
+    logGenAI({
+      operation: 'triage',
+      model,
+      apiVersion: 'v1beta',
+      output: { filename, category, confidence },
+      durationMs: Date.now() - startedAt,
+      status: 'ok',
+    });
+
+    return { category, confidence };
+  } catch (err) {
+    recordModelFailure(model);
+    logGenAI({
+      operation: 'triage',
+      model,
+      apiVersion: 'v1beta',
+      durationMs: Date.now() - startedAt,
+      status: 'fallback',
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
     return { category: 'supplier_bill', confidence: 0 };
   }
 }
@@ -209,17 +332,22 @@ async function runQuickStructuredExtract<T>(input: {
   zodSchema: z.ZodType<T>;
 }): Promise<{ data: T; modelUsed: string }> {
   const models = getModels();
-  // Quick model first (`gemini-3.5-flash-lite`), fast Gemini 4 fallback (`gemini-4-hydrogen`)
+  // Gemini 4-first quick stack: `gemini-4-helium` (minimal) -> `gemini-4-hydrogen` (low) -> `gemini-3.5-flash-lite`
   const candidates = [
-    {
-      model: models.fallback,
-      thinkingLevel: THINKING_LEVELS.extractFallback,
-      timeoutMs: TIMEOUTS_MS.extractFallback,
-    },
     {
       model: models.fast,
       thinkingLevel: THINKING_LEVELS.extractPrinted,
       timeoutMs: TIMEOUTS_MS.extractFast,
+    },
+    {
+      model: models.secondaryFallback,
+      thinkingLevel: THINKING_LEVELS.extractSecondary,
+      timeoutMs: TIMEOUTS_MS.extractFast,
+    },
+    {
+      model: models.fallback,
+      thinkingLevel: THINKING_LEVELS.extractFallback,
+      timeoutMs: TIMEOUTS_MS.extractFallback,
     },
   ];
 
@@ -311,13 +439,19 @@ export async function extractQuickDocumentFields(
   mimeType: string,
 ): Promise<{ category: 'business_document'; data: BusinessDocExtract; modelUsed: string }>;
 export async function extractQuickDocumentFields(
-  category: 'sales_invoice' | 'gst_return' | 'business_document',
+  category: 'bank_alert',
+  base64Data: string,
+  mimeType: string,
+): Promise<{ category: 'bank_alert'; data: BankAlertMediaExtract; modelUsed: string }>;
+export async function extractQuickDocumentFields(
+  category: 'sales_invoice' | 'gst_return' | 'business_document' | 'bank_alert',
   base64Data: string,
   mimeType: string,
 ): Promise<
   | { category: 'sales_invoice'; data: SalesInvoiceExtract; modelUsed: string }
   | { category: 'gst_return'; data: GstReturnExtract; modelUsed: string }
   | { category: 'business_document'; data: BusinessDocExtract; modelUsed: string }
+  | { category: 'bank_alert'; data: BankAlertMediaExtract; modelUsed: string }
 > {
   if (category === 'sales_invoice') {
     const out = await runQuickStructuredExtract({
@@ -339,6 +473,18 @@ export async function extractQuickDocumentFields(
       zodSchema: gstReturnExtractSchema,
     });
     return { category: 'gst_return', ...out };
+  }
+
+  if (category === 'bank_alert') {
+    const out = await runQuickStructuredExtract({
+      base64Data,
+      mimeType,
+      prompt:
+        'Extract bank payment alert fields: bank name, last 4 account/card digits, DEBIT or CREDIT, exact rupee amount, counterparty name, UTR/reference, and transaction date.',
+      jsonSchema: BANK_ALERT_JSON_SCHEMA as unknown as Record<string, unknown>,
+      zodSchema: bankAlertMediaSchema,
+    });
+    return { category: 'bank_alert', ...out };
   }
 
   const out = await runQuickStructuredExtract({

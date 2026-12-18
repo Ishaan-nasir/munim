@@ -1,10 +1,9 @@
 /**
- * Feature: Documents Vault, Bill Scanner & Full Deterministic Verdict Sheet (`components/DocumentsReviewView.tsx`)
+ * Feature: Editorial Supplier Bill Verification Workbench (`components/DocumentsReviewView.tsx`)
  * Use Cases:
- * - Supports live Camera photo snap, multi-file WhatsApp Batch upload, and 1-tap demo traps.
- * - Shows bold verdict stamp, ₹ at Risk + Blocked ITC, Side-by-Side Duplicate Proof against prior
- *   APPROVED records, 3-Layer GSTIN Shield, Date/TDS checks, Hinglish/English toggle, "Ask Munim",
- *   and explicit Owner Approve/Reject persisted in Cloud Firestore.
+ * - Supports Camera Snap, Smart Folder Gap-Filler (`Scan Folder`), Tally/Zoho CSV Import, and Multi-File Upload.
+ * - Shows crisp Risk Verdict Stamp, Rupees at Risk, Bank Debit UTR & Side-by-Side Duplicate Proof,
+ *   Hinglish/English grounded explanation, deterministic check list, and explicit Owner Approve/Reject.
  */
 import {
   AlertTriangle,
@@ -13,6 +12,8 @@ import {
   ChevronDown,
   FileSpreadsheet,
   FileWarning,
+  FolderSearch,
+  Landmark,
   Layers,
   Lock,
   Menu,
@@ -35,6 +36,7 @@ interface DocumentsReviewViewProps {
   submittingDecision: boolean;
   onUploadFiles: (files: FileList) => Promise<void>;
   onImportCsv?: (file: File) => Promise<void>;
+  onOpenFolderScan?: () => void;
   onRunSample: (sampleId: string) => Promise<void>;
   onRunBatchSamples: () => Promise<void>;
   onDecision: (
@@ -49,6 +51,7 @@ interface DocumentsReviewViewProps {
 const CHECK_LABELS: Record<string, string> = {
   gstin_checksum: 'GSTIN Format & Check Digit',
   gstin_registry: 'Vendor Memory & GSTN Registry',
+  bank_debit_match: 'Bank Account Debit UTR Cross-Check',
   line_and_total_arithmetic: 'Line-Item & Grand Total Math',
   gst_rate_and_split: 'GST Slab & CGST/SGST vs IGST Rules',
   duplicate_invoice: 'FY-Aware Duplicate Invoice Lookup',
@@ -70,6 +73,7 @@ export function DocumentsReviewView({
   submittingDecision,
   onUploadFiles,
   onImportCsv,
+  onOpenFolderScan,
   onRunSample,
   onRunBatchSamples,
   onDecision,
@@ -93,6 +97,7 @@ export function DocumentsReviewView({
   });
 
   const duplicateCheck = activeInvoice?.checks.find((c) => c.check === 'duplicate_invoice' && !c.pass);
+  const bankDebitCheck = activeInvoice?.checks.find((c) => c.check === 'bank_debit_match' && !c.pass);
   const duplicatePriorId = duplicateCheck?.meta?.existingInvoiceId
     ? String(duplicateCheck.meta.existingInvoiceId)
     : null;
@@ -105,18 +110,18 @@ export function DocumentsReviewView({
   const riskPaise = activeInvoice?.exposure?.totalAtRiskPaise ?? 0;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
+      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <h1 className="font-display truncate text-lg font-semibold text-[#161B17]">Bills</h1>
+          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">Bills</h1>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -163,18 +168,30 @@ export function DocumentsReviewView({
             disabled={analyzing}
             onClick={() => cameraRef.current?.click()}
             title="Snap bill photo"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D8CEBB] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
           >
             <Camera className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Snap</span>
           </button>
+          {onOpenFolderScan && (
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={onOpenFolderScan}
+              title="Scan folder & filter out non-financial files"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
+            >
+              <FolderSearch className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Scan Folder</span>
+            </button>
+          )}
           {onImportCsv && (
             <button
               type="button"
               disabled={analyzing || importingCsv}
               onClick={() => csvRef.current?.click()}
               title="Import Tally or Zoho CSV register"
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D8CEBB] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>{importingCsv ? 'Importing…' : 'CSV'}</span>
@@ -184,7 +201,7 @@ export function DocumentsReviewView({
             type="button"
             disabled={analyzing}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A] disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F3321] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>{analyzing ? batchProgress || 'Checking…' : 'Upload'}</span>
@@ -193,14 +210,14 @@ export function DocumentsReviewView({
       </header>
 
       {/* Clean Wrapped Sample Bills Tray */}
-      <div className="border-b border-[#E8E0D0] bg-[#FAF6EE] px-4 py-2 sm:px-6">
+      <div className="border-b border-[#E5DEC9] bg-[#FAF6EE] px-4 py-2 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               disabled={analyzing}
               onClick={() => void onRunBatchSamples()}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14532D]/30 bg-[#E6F2EA] px-3 py-1 text-[11px] font-semibold text-[#14532D] hover:bg-[#D5EAD9] disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14532D]/30 bg-[#E6F2EA] px-3 py-1 text-[11px] font-semibold text-[#0F3321] hover:bg-[#D5EAD9] disabled:opacity-50"
             >
               <Layers className="h-3 w-3" />
               Run 3-bill batch
@@ -208,7 +225,7 @@ export function DocumentsReviewView({
             <button
               type="button"
               onClick={() => setSamplesOpen((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DFD5C2] bg-[#FFFFFF] px-3 py-1 text-[11px] font-medium text-[#3D4840] hover:border-[#14532D]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DFD5C2] bg-white px-3 py-1 text-[11px] font-medium text-[#3D4840] hover:border-[#14532D]"
             >
               <span>Sample bills ({samples.length})</span>
               <ChevronDown
@@ -217,13 +234,13 @@ export function DocumentsReviewView({
             </button>
           </div>
           <span className="hidden text-[11px] text-[#6B6559] sm:inline">
-            Upload any PDF, photo, or CSV register to verify before payout
+            Upload any PDF, photo, folder dump, or CSV register to verify before payout
           </span>
         </div>
 
         {samplesOpen && (
           <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
-            {samples.slice(0, 6).map((s) => (
+            {samples.slice(0, 8).map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -232,7 +249,7 @@ export function DocumentsReviewView({
                   setSamplesOpen(false);
                   void onRunSample(s.id);
                 }}
-                className="rounded-full border border-[#DFD5C2] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D] disabled:opacity-50"
+                className="rounded-full border border-[#DFD5C2] bg-white px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D] disabled:opacity-50"
               >
                 {s.label || s.title || s.id}
               </button>
@@ -245,17 +262,17 @@ export function DocumentsReviewView({
       <div className="munim-scroll flex-1 overflow-y-auto px-4 py-4 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Left: Bill Ledger List */}
-          <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-3 lg:col-span-4">
-            <div className="flex items-center justify-between gap-2 pb-2">
+          <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-3.5 lg:col-span-4">
+            <div className="flex items-center justify-between gap-2 pb-2.5">
               <span className="text-xs font-bold text-[#161B17]">Bills ({filtered.length})</span>
-              <div className="inline-flex rounded-lg bg-[#EFE9DC] p-0.5 text-[11px]">
+              <div className="inline-flex rounded-xl bg-[#EFE9DC] p-0.5 text-[11px]">
                 {(['ALL', 'PENDING_APPROVAL', 'HIGH'] as const).map((f) => (
                   <button
                     key={f}
                     type="button"
                     onClick={() => setFilter(f)}
-                    className={`rounded-md px-2 py-0.5 font-medium ${
-                      filter === f ? 'bg-[#14532D] text-[#F5EFE6]' : 'text-[#5D574C]'
+                    className={`rounded-lg px-2.5 py-1 font-medium ${
+                      filter === f ? 'bg-[#0F3321] text-[#F5EFE6]' : 'text-[#5D574C]'
                     }`}
                   >
                     {f === 'ALL' ? 'All' : f === 'PENDING_APPROVAL' ? 'Pending' : 'High Risk'}
@@ -264,7 +281,7 @@ export function DocumentsReviewView({
               </div>
             </div>
 
-            <div className="max-h-[420px] space-y-1.5 overflow-y-auto lg:max-h-[640px]">
+            <div className="max-h-[420px] space-y-1.5 overflow-y-auto lg:max-h-[660px]">
               {filtered.map((inv) => {
                 const selected = inv.id === activeInvoice?.id;
                 return (
@@ -272,10 +289,10 @@ export function DocumentsReviewView({
                     key={inv.id}
                     type="button"
                     onClick={() => onSelectInvoice(inv)}
-                    className={`flex w-full items-start justify-between gap-2 rounded-xl border p-2.5 text-left transition-colors ${
+                    className={`flex w-full items-start justify-between gap-2 rounded-2xl border p-3 text-left transition-all ${
                       selected
-                        ? 'border-[#14532D] bg-[#EAF2EC]'
-                        : 'border-[#EAE1D0] bg-[#FFFFFF] hover:border-[#C9BFA9]'
+                        ? 'border-[#0F3321] bg-[#E8F1EB] shadow-2xs'
+                        : 'border-[#EAE1D0] bg-white hover:border-[#C9BFA9]'
                     }`}
                   >
                     <div className="min-w-0">
@@ -311,12 +328,12 @@ export function DocumentsReviewView({
           {/* Right: Verdict Detail Sheet */}
           <div className="lg:col-span-8">
             {!activeInvoice ? (
-              <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-8 text-center text-sm text-[#6B6559]">
+              <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-8 text-center text-sm text-[#6B6559]">
                 Select any bill to inspect its verification report.
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="overflow-hidden rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3]">
+                <div className="overflow-hidden rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7]">
                   {/* Verdict Stamp Header */}
                   <div
                     className={`flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4 ${
@@ -356,14 +373,14 @@ export function DocumentsReviewView({
                     <button
                       type="button"
                       onClick={() => onAskAboutInvoice(activeInvoice)}
-                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A]"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F3321] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D]"
                     >
                       <MessageSquareText className="h-3.5 w-3.5" />
                       Ask Munim
                     </button>
                   </div>
 
-                  {/* Exposure Strip: Rupees at Risk + Blocked ITC + Eligible ITC */}
+                  {/* Exposure Strip */}
                   <div className="grid grid-cols-3 gap-2 border-b border-[#EAE1D0] bg-[#FAF6EE] px-5 py-3">
                     <div>
                       <div className="text-[11px] font-semibold text-[#6B6559]">
@@ -399,21 +416,32 @@ export function DocumentsReviewView({
                     </div>
                   </div>
 
-                  {/* Side-by-Side Duplicate Proof Card when duplicate fails */}
+                  {/* Bank Debit UTR Alert Banner */}
+                  {bankDebitCheck && (
+                    <div className="flex items-start gap-2.5 border-b border-[#F5C6C3] bg-[#FFF5F5] px-5 py-3 text-xs">
+                      <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-[#B3261E]" />
+                      <div>
+                        <div className="font-bold text-[#B3261E]">Bank Alert UTR Conflict Detected</div>
+                        <div className="mt-0.5 text-[#3D4840]">{bankDebitCheck.detail}</div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Side-by-Side Duplicate Proof */}
                   {isDuplicateFail && (
                     <div className="border-b border-[#F5C6C3] bg-[#FFF5F5] px-5 py-3">
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#C2352B]">
-                        Side-by-Side Duplicate Proof (Firestore Ledger Match)
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-[#B3261E]">
+                        Side-by-Side Duplicate Proof (Ledger Match)
                       </div>
                       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div className="rounded-xl border border-[#F5C6C3] bg-[#FFFFFF] p-2.5 text-xs">
-                          <div className="font-semibold text-[#C2352B]">New Upload (Holding)</div>
+                        <div className="rounded-xl border border-[#F5C6C3] bg-white p-2.5 text-xs">
+                          <div className="font-semibold text-[#B3261E]">New Upload (Holding)</div>
                           <div className="mt-1 font-medium">{activeInvoice.supplierName}</div>
                           <div className="font-mono-tabular text-[#5D574C]">
                             #{activeInvoice.invoiceNumberRaw} · {activeInvoice.grandTotalFormatted}
                           </div>
                         </div>
-                        <div className="rounded-xl border border-[#BBF7D0] bg-[#FFFFFF] p-2.5 text-xs">
+                        <div className="rounded-xl border border-[#BBF7D0] bg-white p-2.5 text-xs">
                           <div className="font-semibold text-[#15803D]">
                             Prior Record ({duplicatePriorDoc?.status ?? 'APPROVED'})
                           </div>
@@ -433,15 +461,15 @@ export function DocumentsReviewView({
                   {/* Grounded Hinglish / English Explanation */}
                   <div className="border-b border-[#EAE1D0] px-5 py-4">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#14532D]">
+                      <span className="text-xs font-bold text-[#0F3321]">
                         Munim Explanation (numerals verified against code)
                       </span>
-                      <div className="inline-flex rounded-lg border border-[#DFD5C2] bg-[#F5EFE6] p-0.5 text-xs">
+                      <div className="inline-flex rounded-lg border border-[#DFD5C2] bg-[#F4EFE6] p-0.5 text-xs">
                         <button
                           type="button"
                           onClick={() => setLang('hi')}
                           className={`rounded-md px-2.5 py-0.5 font-medium ${
-                            lang === 'hi' ? 'bg-[#14532D] text-[#F5EFE6]' : 'text-[#5D574C]'
+                            lang === 'hi' ? 'bg-[#0F3321] text-[#F5EFE6]' : 'text-[#5D574C]'
                           }`}
                         >
                           Hinglish
@@ -450,7 +478,7 @@ export function DocumentsReviewView({
                           type="button"
                           onClick={() => setLang('en')}
                           className={`rounded-md px-2.5 py-0.5 font-medium ${
-                            lang === 'en' ? 'bg-[#14532D] text-[#F5EFE6]' : 'text-[#5D574C]'
+                            lang === 'en' ? 'bg-[#0F3321] text-[#F5EFE6]' : 'text-[#5D574C]'
                           }`}
                         >
                           English
@@ -462,7 +490,7 @@ export function DocumentsReviewView({
                     </p>
                   </div>
 
-                  {/* Invoice Metadata + Compact Mobile-Safe Table */}
+                  {/* Invoice Metadata + Compact Table */}
                   <div className="border-b border-[#EAE1D0] px-5 py-4">
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                       <div>
@@ -485,40 +513,40 @@ export function DocumentsReviewView({
                       </div>
                       <div>
                         <div className="text-[11px] text-[#6B6559]">Grand Total</div>
-                        <div className="tabular-nums text-sm font-bold text-[#14532D]">
+                        <div className="tabular-nums text-sm font-bold text-[#0F3321]">
                           {activeInvoice.grandTotalFormatted}
                         </div>
                       </div>
                     </div>
 
                     {activeInvoice.extracted.lineItems.length > 0 && (
-                      <div className="mt-3 overflow-x-auto rounded-xl border border-[#EAE1D0] bg-[#FAF6EE]">
+                      <div className="mt-3 overflow-x-auto rounded-2xl border border-[#EAE1D0] bg-[#FAF6EE]">
                         <table className="w-full text-left text-xs">
                           <thead>
                             <tr className="border-b border-[#DFD5C2] text-[#6B6559]">
-                              <th className="px-2.5 py-2 font-medium">Item</th>
-                              <th className="hidden px-2.5 py-2 font-medium sm:table-cell">HSN</th>
-                              <th className="px-2.5 py-2 text-right font-medium">Qty</th>
-                              <th className="px-2.5 py-2 text-right font-medium">Rate</th>
-                              <th className="px-2.5 py-2 text-right font-medium">Taxable</th>
+                              <th className="px-3 py-2 font-medium">Item</th>
+                              <th className="hidden px-3 py-2 font-medium sm:table-cell">HSN</th>
+                              <th className="px-3 py-2 text-right font-medium">Qty</th>
+                              <th className="px-3 py-2 text-right font-medium">Rate</th>
+                              <th className="px-3 py-2 text-right font-medium">Taxable</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#EAE1D0]">
                             {activeInvoice.extracted.lineItems.map((line, idx) => (
                               <tr key={`${line.description}_${idx}`}>
-                                <td className="px-2.5 py-1.5 font-medium text-[#161B17]">
+                                <td className="px-3 py-2 font-medium text-[#161B17]">
                                   {line.description}
                                 </td>
-                                <td className="font-mono-tabular hidden px-2.5 py-1.5 text-[#6B6559] sm:table-cell">
+                                <td className="font-mono-tabular hidden px-3 py-2 text-[#6B6559] sm:table-cell">
                                   {line.hsnSac || '—'}
                                 </td>
-                                <td className="font-mono-tabular whitespace-nowrap px-2.5 py-1.5 text-right">
+                                <td className="tabular-nums whitespace-nowrap px-3 py-2 text-right">
                                   {line.qty || '—'}
                                 </td>
-                                <td className="font-mono-tabular whitespace-nowrap px-2.5 py-1.5 text-right">
+                                <td className="tabular-nums whitespace-nowrap px-3 py-2 text-right">
                                   {line.rate || '—'}
                                 </td>
-                                <td className="font-mono-tabular whitespace-nowrap px-2.5 py-1.5 text-right font-semibold">
+                                <td className="tabular-nums whitespace-nowrap px-3 py-2 text-right font-semibold">
                                   {line.taxableValue || '—'}
                                 </td>
                               </tr>
@@ -529,12 +557,10 @@ export function DocumentsReviewView({
                     )}
                   </div>
 
-                  {/* Deterministic Code Check List */}
+                  {/* Verification Check List */}
                   <div className="px-5 py-4">
-                    <h3 className="text-xs font-bold text-[#3D4840]">
-                      Verification Checks
-                    </h3>
-                    <ul className="mt-2.5 divide-y divide-[#EAE1D0] rounded-xl border border-[#DFD5C2] bg-[#FFFFFF]">
+                    <h3 className="text-xs font-bold text-[#3D4840]">Verification Checks</h3>
+                    <ul className="mt-2.5 divide-y divide-[#EAE1D0] rounded-2xl border border-[#DFD5C2] bg-white">
                       {activeInvoice.checks.map((c) => (
                         <li
                           key={c.check}
@@ -546,7 +572,7 @@ export function DocumentsReviewView({
                             {c.pass ? (
                               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#15803D]" />
                             ) : c.severity === 'HIGH' ? (
-                              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#C2352B]" />
+                              <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B3261E]" />
                             ) : (
                               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
                             )}
@@ -562,11 +588,11 @@ export function DocumentsReviewView({
                               c.pass
                                 ? 'text-[#15803D]'
                                 : c.severity === 'HIGH'
-                                  ? 'text-[#C2352B]'
+                                  ? 'text-[#B3261E]'
                                   : 'text-[#B45309]'
                             }`}
                           >
-                            {c.pass ? 'PASS' : `FAIL`}
+                            {c.pass ? 'PASS' : 'FAIL'}
                           </span>
                         </li>
                       ))}
@@ -575,7 +601,7 @@ export function DocumentsReviewView({
                 </div>
 
                 {/* Human-in-the-Loop Approve / Reject Gate */}
-                <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4">
+                <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-4">
                   {activeInvoice.status !== 'PENDING_APPROVAL' ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2">
@@ -600,7 +626,7 @@ export function DocumentsReviewView({
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
                           placeholder="Optional audit note (e.g. Verified with supplier)"
-                          className="rounded-xl border border-[#DFD5C2] bg-[#FFFFFF] px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
+                          className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
                         />
                         {isDuplicateFail && (
                           <input
@@ -608,7 +634,7 @@ export function DocumentsReviewView({
                             value={overrideReason}
                             onChange={(e) => setOverrideReason(e.target.value)}
                             placeholder="Required only if overriding duplicate to Approve"
-                            className="rounded-xl border border-[#F5C6C3] bg-[#FFFFFF] px-3 py-2 text-xs focus:border-[#C2352B] focus:outline-none"
+                            className="rounded-xl border border-[#F5C6C3] bg-white px-3 py-2 text-xs focus:border-[#B3261E] focus:outline-none"
                           />
                         )}
                       </div>
@@ -617,7 +643,7 @@ export function DocumentsReviewView({
                           type="button"
                           disabled={submittingDecision}
                           onClick={() => void onDecision('REJECTED', note)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C2352B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#A62820] disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#B3261E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#961F18] disabled:opacity-50"
                         >
                           <XCircle className="h-4 w-4" />
                           Reject bill
@@ -629,7 +655,7 @@ export function DocumentsReviewView({
                             (isDuplicateFail && overrideReason.trim().length < 5)
                           }
                           onClick={() => void onDecision('APPROVED', note, overrideReason)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-4 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A] disabled:opacity-45"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3321] px-4 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-45"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           Approve to pay

@@ -1,30 +1,33 @@
 <div align="center">
 
-# ₹ Munim
+<img src="brand/mark.svg" width="76" alt="Munim Geometric Ledger-Shield Monogram"/>
+
+# Munim
 
 ### Code verifies, Gemini explains, the owner decides.
 
-A voice-first fraud and risk check for Indian small businesses.
-Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsApp photo—ask **"Ye bill pay karun?"** in Hindi or English, and get a straight, **code-verified** verdict spoken back before a single rupee leaves the account.
+A voice- and vision-first AI CFO & payment shield for Indian small businesses.
+Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an entire messy folder to fill ledger gaps, or auto-reconcile bank debit/credit alerts from Gmail—all verified in pure **BigInt integer paise** before a single rupee moves.
 
 <br/>
 
-[![Live Demo](https://img.shields.io/badge/Live_demo-Cloud_Run_%C2%B7_asia--south1-0f9d58?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
+[![Live Demo](https://img.shields.io/badge/Live_demo-Cloud_Run_%C2%B7_asia--south1-0F3321?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
+[![Android APK](https://img.shields.io/badge/Download-Android_APK-C9A55C?style=for-the-badge&logo=android&logoColor=141A16)](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)
 
-![Gemini API](https://img.shields.io/badge/Gemini_API-Vision_%2B_JSON-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
-![Gemini Live API](https://img.shields.io/badge/Gemini_Live_API-Hindi_%2F_English_Voice-1a73e8?style=flat-square&logo=googlegemini&logoColor=white)
+![Gemini 4](https://img.shields.io/badge/Gemini_4-Helium_%2B_Hydrogen_%2B_Neon-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
+![Gemini Decision 2](https://img.shields.io/badge/Gate-gemini--decision--2-1a73e8?style=flat-square&logo=googlegemini&logoColor=white)
+![Gemini Live API](https://img.shields.io/badge/Live_Voice_%2B_Vision-gemini--4--live-0F3321?style=flat-square&logo=googlegemini&logoColor=white)
 ![Cloud Run](https://img.shields.io/badge/deploy-Cloud_Run-0f9d58?style=flat-square&logo=googlecloud&logoColor=white)
 ![Firestore](https://img.shields.io/badge/database-Firestore-ffca28?style=flat-square&logo=firebase&logoColor=1f2937)
 ![React + Vite](https://img.shields.io/badge/frontend-React_%2B_Vite-149eca?style=flat-square&logo=react&logoColor=white)
-![Track](https://img.shields.io/badge/track-Finance-7c3aed?style=flat-square)
 
-<sub>Built at <b>Gemini 4 Sprint</b> · Google Gurugram · Delhi NCR · Track: <b>Finance</b></sub>
+<sub>Built at <b>Gemini 4 Sprint</b> · Google Gurugram · Delhi NCR · Track: <b>Finance</b> · Brand Identity: [`brand/BRAND.md`](brand/BRAND.md)</sub>
 
 <br/><br/>
 
 <img src="docs/media/hero-check.svg" width="880" alt="Munim scanning a Shree Balaji Traders GST invoice, flagging an invalid GSTIN check digit and duplicate bill in integer paise, speaking a Hindi warning, and logging the owner's Reject tap to Firestore"/>
 <br/>
-<sub>Gemini reads the invoice, backend code checks totals, GSTIN, and past bills in integer paise, Munim speaks the flags in Hindi, and the owner taps Approve or Reject.</sub>
+<sub>Gemini reads messy bills &amp; live camera frames, backend code checks totals, GSTINs, UTR bank alerts, and duplicates in <code>BigInt</code> paise, Munim speaks the flags in Hindi/English, and the owner taps Approve or Reject.</sub>
 
 </div>
 
@@ -34,28 +37,27 @@ Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsAp
 
 [The problem](#-the-problem) ·
 [What Munim does](#-what-munim-does) ·
+[Brand identity](#-brand-identity) ·
 [See it in action](#-see-it-in-action) ·
 [The 60-second demo](#-the-60-second-demo) ·
-[Verification engine](#-deterministic-verification-engine) ·
+[Deterministic verification engine](#-deterministic-verification-engine) ·
 [Architecture](#-architecture) ·
 [Tech stack](#-tech-stack) ·
 [Getting started](#-getting-started) ·
-[Roadmap](#-roadmap) ·
-[Author](#-author)
+[Shipped capabilities](#-shipped-capabilities)
 
 ---
 
 ## 🧩 The problem
 
-Indian small business owners approve supplier payments every day between shop-floor calls, deliveries, and cash-flow pressure. That workflow breaks in three predictable ways:
+Indian small business owners approve supplier payments every day between shop-floor calls, deliveries, and cash-flow pressure. That workflow breaks in four predictable ways:
 
-1. **Paper runs the books.** Suppliers send printed GST invoices, handwritten *kacha* bills, and crooked WhatsApp photos of both.
-2. **Nobody is checking.** Fake or mistyped GSTINs, wrong GST slabs, line items that don't add up, and the exact same bill paid twice all slip through. Most SMBs have no accountant watching day to day.
-3. **Dashboards don't fit.** Owners are busy and many are not comfortable navigating English accounting software. They will talk to their phone in Hindi.
+1. **Paper and WhatsApp forwards run the books.** Suppliers send printed GST invoices, handwritten *kacha* bills, skewed phone photos, and unorganized desktop folders.
+2. **Nobody catches hidden traps before NEFT goes out.** Mistyped GSTIN check characters, broken arithmetic, PO numbers stuffed into totals, wrong CGST/SGST vs. IGST state splits, and bills already debited via bank alert slip through unnoticed.
+3. **Accounts sit in scattered silos.** PDF bills sit in Gmail, UTR debit/credit alerts sit in bank emails, receivables sit in CSV sheets, and tax filings sit out of sync.
+4. **Dashboards don't fit on a shop floor.** Owners don't open spreadsheets mid-delivery—they will talk to their phone in Hinglish or point their camera at a paper bill.
 
-> *"Ye bill pay karun?"* should get a straight, correct answer in five seconds.
-
-**Munim splits the job cleanly.** Gemini reads messy bills and talks to the owner like a trusted accountant; deterministic code checks every rupee, checksum, tax split, and duplicate record before anything is spoken aloud.
+> *"Ye bill pay karun?"* should get a code-verified answer in seconds—whether uploaded, scanned from a folder, reconciled from Gmail bank alerts, or shown live on camera.
 
 ---
 
@@ -65,42 +67,53 @@ Indian small business owners approve supplier payments every day between shop-fl
 <tr>
 <td width="50%" valign="top">
 
-### 📸 Capture & structured extraction
-- Mobile-friendly web upload for supplier bill photos (printed GST invoices, handwritten *kacha* bills, WhatsApp forwards) and PDFs.
-- **Gemini multimodal extraction** with a strict **JSON Schema** structured output: supplier/buyer GSTINs, invoice number and date, HSN/SAC line items, quantities, rates, tax splits, totals, amount in words, and place of supply.
+### 🎙️ Live Voice + Camera + Screenshare (`gemini-4-live`)
+- Full-screen Gemini-Mobile–style Live overlay with **Camera**, **Flip Camera**, **Screen Share**, **Mute**, and **End Call**.
+- Streams ~1 fps frames directly to `gemini-4-live`, which calls `verify_live_frame` on demand to run full Bill Shield verification on the live video frame and pop an **inline Approve / Reject card** inside the call.
+- 12 `NON_BLOCKING` function declarations query live Payables, Receivables, GST filings, 13-week Cash Forecast, Business Memory, and Gmail Bank Alerts in Hinglish or English.
 
 </td>
 <td width="50%" valign="top">
 
-### 🧮 Pure-code verification (integer paise)
-- Six independent, deterministic checks run in backend code—**zero LLM involvement in the math**.
-- All money is stored and computed in **integer paise** (no floating-point rounding bugs).
-- Each check returns a uniform `{ check, pass, severity, detail }` record, combined into a deterministic `LOW` / `MEDIUM` / `HIGH` risk verdict.
+### 🏦 Gmail + Last-4 Bank/Card Alert Pipeline
+- Modeled on Clyve `v3`: register bank/card last-4 digits (`HDFC **4821`, `ICICI **9104`), connect read-only `gmail.readonly` OAuth (AES-256-GCM token vault in Firestore), or run 1-tap **Business Inbox Sync**.
+- Enforces strict **SPF + DKIM** sender checks and prompt-injection screening on every incoming email.
+- Imports PDF/image bill attachments straight into Bill Shield, raises `HIGH` **`bank_debit_match`** duplicate alerts against unpaid supplier bills, and surfaces **1-tap `Confirm Paid`** matches on customer Receivables.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### 🎙️ Hindi & English voice (Gemini Live API)
-- Ask naturally in Hindi, English, or Hinglish: *"Ye bill pay karun?"*, *"Kya galat hai?"*
-- Uses **function calling** so the live voice agent fetches the verified check results directly from the backend instead of inventing numbers.
-- Gemini only narrates figures that code already computed.
+### 📁 Smart Folder & Batch Gap-Filler (`/api/ingest/batch-scan`)
+- Drop an entire directory (`webkitdirectory`) or up to 20 mixed files in one sweep.
+- `gemini-decision-2` gates every image/PDF at **0 output tokens** to skip non-financial clutter cleanly (`ignoredNonFinancialCount`) while `.csv` ledgers import deterministically via `0-LLM BigInt CSV`.
+- Automatically routes supplier bills, receivables, GST returns, bank alerts, and business rules to fill workspace ledger gaps.
 
 </td>
 <td valign="top">
 
-### ✋ Explicit owner approval gate
-- Result card surfaces every red flag alongside the extracted bill fields and risk tier.
-- Nothing is paid, posted, or written to a ledger automatically.
-- The owner explicitly taps **Approve** or **Reject**; the decision is recorded in **Cloud Firestore** with a timestamp and full check snapshot.
+### 🧮 Pure-Code Bill Shield (`BigInt` integer paise)
+- Triaged in milliseconds by `gemini-decision-2` -> extracted via `gemini-4-helium` (fallback `gemini-4-hydrogen` / `gemini-3.5-flash-lite`) or escalated to `gemini-4-neon` for handwritten *kacha* / low-legibility scans.
+- Runs **all verification checks in deterministic TypeScript `BigInt` paise** with strict numeral-guard enforcement before narration.
+- Explicit owner gate: nothing pays or closes out without the owner's tap.
 
 </td>
 </tr>
 </table>
 
 > [!IMPORTANT]
-> **Core design invariant:** The LLM never computes money. Gemini extracts and explains; deterministic code verifies; the owner decides.
+> **Core design invariant:** The LLM never computes money. `gemini-decision-2` gates and triages, `gemini-4-helium` / `gemini-4-neon` extract, deterministic TypeScript `BigInt` code verifies every rupee and GST rule, and the owner decides.
+
+---
+
+## 🎨 Brand identity
+
+Munim uses an original editorial fintech visual system documented in [`brand/BRAND.md`](brand/BRAND.md) and [`brand/brand-kit.html`](brand/brand-kit.html) (with synced Stitch canvas kit):
+
+- **Geometric Ledger-Shield `"M"` Mark:** Double-page folded paper ledger (`#F5EFE6` Warm Khadi Paper) cradled inside a protective architectural shield (`#0F3321` Deep Forest Ink) split by a brushed brass spine & balance keystone (`#C9A55C`), at [`brand/mark.svg`](brand/mark.svg) and [`brand/wordmark.svg`](brand/wordmark.svg).
+- **Color Palette:** Forest Ink `#0F3321`, Khadi Paper `#F5EFE6`, Muted Brass `#C9A55C`, Ink Charcoal `#141A16`, Amber Risk `#B45309`, Vermilion Flag `#B91C1C`.
+- **Consistent Everywhere:** Web favicon & PWA icons, Auth screen, Sidebar Drawer, Live Overlay, Android Adaptive Launcher (`ic_launcher.xml`), and `munim-app.apk`.
 
 ---
 
@@ -110,17 +123,13 @@ Indian small business owners approve supplier payments every day between shop-fl
 
 <img src="docs/media/checks.svg" width="880" alt="Three-band verification flow: Gemini extracts raw bill strings, backend code casts totals to BigInt paise (4956000n), runs six checks, and scores the bill HIGH RISK"/>
 <br/>
-<sub><b>1. Gemini reads. Code checks the money.</b> Raw bill strings are cast to <code>BigInt</code> paise (<code>4956000n</code>) before six backend checks compute the risk score.</sub>
+<sub><b>1. Gemini reads. Code checks the money.</b> Raw bill strings are cast to <code>BigInt</code> paise (<code>4956000n</code>) before backend checks compute the risk score.</sub>
 
 <br/><br/>
 
 <img src="docs/media/voice-approve.svg" width="880" alt="Two-stage voice check: owner asks in Hindi, gemini-4-live calls get_invoice_verdict for verified JSON, speaks the warning in Hinglish, and logs the owner's Reject tap to Firestore"/>
 <br/>
-<sub><b>2. Voice check &amp; owner approval gate.</b> <code>gemini-4-live</code> calls <code>get_invoice_verdict()</code> before speaking, narrates only verified flags, and waits for an explicit tap before saving to Firestore.</sub>
-
-<br/><br/>
-
-<sub>Animated SVGs generated with pure Python stdlib SMIL via [`docs/media/make_svgs.py`](docs/media/make_svgs.py).</sub>
+<sub><b>2. Voice &amp; live camera check + owner approval gate.</b> <code>gemini-4-live</code> calls backend tools (<code>get_invoice_verdict</code>, <code>verify_live_frame</code>, <code>get_bank_alerts_and_inbox</code>) before speaking and waits for explicit approval.</sub>
 
 </div>
 
@@ -128,67 +137,38 @@ Indian small business owners approve supplier payments every day between shop-fl
 
 ## 🎬 The 60-second demo
 
-The sprint MVP is built end to end around a single 60-second verification flow using real Gemini API calls (no hardcoded output):
+Sign in on **[https://munim-cwwm3j2fea-el.a.run.app](https://munim-cwwm3j2fea-el.a.run.app)** or open **[munim-app.apk](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)** with the pre-seeded Cloud Firestore workspace (`ishaan@nasirelectricals.in`):
 
-1. **Snap & upload a bill.** Upload a supplier invoice containing two planted red flags: a mistyped GSTIN (invalid mod-36 check character) and an invoice number already paid to that supplier.
-2. **Ask out loud.** Tap the mic and ask: *"Ye bill pay karun?"*
-3. **Extract & verify.** Gemini extracts the invoice into structured JSON. The deterministic engine runs all six checks in integer paise, catching both the **invalid GSTIN checksum** and the **duplicate invoice** in Firestore, and computes a `HIGH` risk verdict.
-4. **Hear the verdict.** Over **Gemini Live API**, Munim fetches the backend verdict via function calling and explains both issues in plain Hindi/English—telling the owner *not* to pay yet and exactly why.
-5. **Decide.** The owner reviews the red flags on the result card and taps **Approve** or **Reject**. Firestore stores the decision with its timestamp.
+1. **Overview & Bank Radar:** Open **Overview** (`Dashboard`) to inspect live cash (`₹6,40,000`), net inflows/outflows, and matched Gmail bank alert radar (`HDFC **4821`, `ICICI **9104`).
+2. **Snap / Live Camera Check (`gemini-4-live`):** Start **Voice / Live Mode**, switch on **Camera** or **Share Screen**, point at a supplier invoice, and ask *"Ye bill pay karun?"* — `gemini-4-live` invokes `verify_live_frame`, catches any invalid GSTIN checksum or `bank_debit_match` UTR conflict, explains it in Hinglish, and shows an inline **Approve / Reject** card.
+3. **Folder Gap-Filler (`gemini-decision-2`):** Open **Bills** -> **Scan Folder** to batch-ingest mixed CSVs, PDFs, and random junk images—`gemini-decision-2` drops junk with **0 extraction tokens** while populating Payables, Receivables, and Memory.
+4. **Receivables 1-Tap Bank Credit Match:** Open **Receivables** to see the green verified **`ICICI Bank **9104` CREDIT `₹68,500` (`Sharma Hardware & Electricals`)** match banner ready for 1-tap **Confirm Paid**.
 
 ---
 
 ## 🔍 Deterministic verification engine
 
-Munim is a **hybrid system**. Language models handle messy real-world inputs (bill photos, natural speech) and clear human explanations; pure code owns every mathematical and compliance claim.
-
 ### Division of labour
 
 | Responsibility | Handled by | Why |
 |---|---|---|
-| Read bill photo / PDF into fields | **Gemini API** (multimodal + structured JSON schema) | Handles printed GST layouts, skewed WhatsApp photos, and handwritten *kacha* bills. |
-| Checksums, arithmetic, GST rules, duplicates, anomalies | **Pure backend code** (integer paise) + **Firestore** | 100% deterministic, auditable, unit-testable, and immune to LLM arithmetic errors. |
-| Risk tier (`LOW` / `MEDIUM` / `HIGH`) | **Pure backend code** (deterministic weights) | Reproducible scoring from check severities; never left to model discretion. |
-| Hindi / English explanation & live voice | **Gemini API** + **Gemini Live API** (with function calling) | Speaks clearly in the owner's language while strictly restating code-verified values. |
-| Final payment decision | **Business owner** (Approve / Reject UI) | Human-in-the-loop gate; no automatic payment or ledger mutation. |
+| Fast triage & folder gate | **`gemini-decision-2`** | Zero-output-token classification, legibility scoring (0–3), handwritten detection, prompt-injection screening, and junk filtering |
+| Primary printed & bank-alert extraction | **`gemini-4-helium`** (`thinking: minimal`) -> **`gemini-4-hydrogen`** -> **`gemini-3.5-flash-lite`** | Verified verbatim field & GST breakdown extraction in strict JSON Schema |
+| Handwritten / degraded escalation | **`gemini-4-neon`** | Escalated automatically when `legibilityScore < 1.8` or handwritten *kacha* bill is flagged |
+| Checksums, arithmetic, GST, duplicates, UTR alerts | **Pure TypeScript (`BigInt` integer paise)** + **Firestore** | 100% deterministic, immune to float rounding or LLM math hallucinations |
+| Voice, live camera/screen & Hinglish explanations | **`gemini-4-live`** + **`gemini-4-helium`** + **Numeral Guard** | Speaks clearly while strictly verified against code-computed rupees |
+| Final payment & credit decision | **Business owner** | Explicit Approve / Reject / Confirm Paid human-in-the-loop gate |
 
-### The 6 deterministic checks
-
-Every check returns a structured result: `{ check, pass, severity, detail }`.
+### Verification checks (`{ check, pass, severity, detail }`)
 
 | # | Check | What the code verifies |
 |---|---|---|
-| 1 | **GSTIN format & mod-36 checksum** | Validates the 15-character structure (2-digit state code, 10-character PAN, entity number, literal `'Z'`, check character) and recomputes the **mod-36 checksum** character. |
-| 2 | **Line-item & grand total arithmetic** | Runs all math in **integer paise** (no floats): `qty × rate = taxable_value`, sum of line items `= subtotal`, and `subtotal + tax_total = grand_total` (allowing ₹1 / 100 paise rounding tolerance). |
-| 3 | **GST rate & CGST/SGST vs IGST rules** | Checks tax rates against **date-aware GST slabs** (`{0, 0.25, 3, 5, 18, 40}%` from 22 Sep 2025; `{0, 0.25, 3, 5, 12, 18, 28}%` prior) and enforces intra-state (`CGST = SGST`) vs. inter-state (`IGST`) using **Place of Supply** first (falling back to buyer GSTIN state when absent). |
-| 4 | **Duplicate invoice detection** | Queries **Firestore** for existing `APPROVED` or `PENDING_APPROVAL` bills matching the normalized FY-aware supplier GSTIN + invoice number (plus a supplier-name fallback key so tampered GSTIN check digits still match). |
-| 5 | **Amount-in-words verification** | Converts the grand total using a deterministic **Indian numbering system** converter (lakh / crore) and verifies it matches the bill's written amount in words. |
-| 6 | **Supplier historical anomaly** | Compares the grand total against that supplier's prior bills in Firestore once history exists, flagging statistical outliers (e.g. `> mean + 2 SD` or `> 3× median`). |
-
-### Risk verdict tiers
-
-Deterministic weights combine the six check outputs into one of three tiers:
-
-| Verdict | Meaning | Typical triggers |
-|---|---|---|
-| **LOW** | All checks passed; no anomalies detected | Valid GSTIN, matching totals and tax split, no duplicate, normal amount for supplier |
-| **MEDIUM** | Minor discrepancy or caution worth a quick look | Historical amount spike, missing optional metadata, or minor wording mismatch |
-| **HIGH** | Hard fraud or compliance red flag—do not pay blindly | Invalid GSTIN checksum, duplicate invoice number, broken arithmetic, or invalid GST rate / state tax split |
-
-<details>
-<summary><b>Structured extraction schema fields</b> (Gemini multimodal output)</summary>
-
-<br/>
-
-The extraction step constrains Gemini to a typed JSON schema capturing:
-
-- **Parties & metadata:** `supplier_name`, `supplier_gstin`, `buyer_gstin`, `invoice_number`, `invoice_date`, `place_of_supply`
-- **Line items (`[]`):** `description`, `hsn_sac`, `qty`, `rate`, `taxable_value`, `gst_rate_pct`, `cgst`, `sgst`, `igst`
-- **Totals:** `subtotal`, `tax_total`, `grand_total`, `amount_in_words`
-
-All currency fields are converted to **integer paise** at the backend boundary before any verification check executes.
-
-</details>
+| 1 | **GSTIN format & mod-36 checksum + state check** | Validates 15-char GSTIN, ISO 7064 mod-36 checksum, allocated Indian GST state code (`01`–`38`, `97`), and 3-layer GSTIN registry shielding |
+| 2 | **Line-item & grand total arithmetic** | Exact `BigInt` paise check: `qty × rate = taxable_value`, sum of lines `= subtotal`, `subtotal + tax_total = grand_total` |
+| 3 | **Date-aware GST & tax split** | Date-aware GST slabs + Place of Supply precedence enforcing intra-state (`CGST = SGST`) vs. inter-state (`IGST`) |
+| 4 | **Duplicate invoice detection** | Queries **Firestore** for matching FY-normalized GSTIN + invoice number + supplier-name fallback key |
+| 5 | **Bank Debit UTR duplicate shield (`bank_debit_match`)** | Flags `HIGH` risk when a verified **SPF/DKIM** `DEBIT` email on saved last-4 digits already paid the same counterparty & exact paise total |
+| 6 | **Amount in words, dates & supplier anomaly** | Deterministic Indian lakh/crore word converter, FY date sanity, TDS s.194C/194J flags, and statistical outlier detection (`> mean + 2 SD` or `> 3× median`) |
 
 ---
 
@@ -198,56 +178,48 @@ All currency fields are converted to **integer paise** at the backend boundary b
 
 <img src="docs/media/architecture.png" width="880" alt="Munim system architecture diagram showing React SPA, Cloud Run Express 5 + BigInt paise verification engine, Cloud Firestore, Secret Manager, and Gemini 4 APIs"/>
 <br/>
-<sub><b>System Architecture:</b> React SPA + Express 5 + <code>BigInt</code> paise verification engine on Cloud Run (<code>asia-south1</code>), Cloud Firestore persistence, Secret Manager, and Gemini 4 APIs.</sub>
+<sub><b>System Architecture:</b> React SPA + Android APK + Express 5 (<code>BigInt</code> paise engine) on Cloud Run (<code>asia-south1</code>), Cloud Firestore persistence, Secret Manager, and Gemini 4 APIs.</sub>
 
 </div>
 
 <details>
-<summary><b>Interactive Mermaid architecture flow</b></summary>
+<summary><b>Interactive Mermaid architecture flow (Gemini 4 + Live Vision + Gmail UTR Pipeline)</b></summary>
 
 ```mermaid
 flowchart TD
-  subgraph Client["Mobile-friendly Web UI (React + Vite)"]
-    ING["1. Ingest: Upload GST invoice, kacha bill photo, or PDF"]
-    VOX["6. Voice: Hindi/English mic via Gemini Live API"]
-    APP["7. Owner Approval: Review red flags and tap Approve or Reject"]
+  subgraph Client["Web PWA & Android APK (Beige + Forest Ink Editorial UI)"]
+    ING["Bills & Folder Gap-Filler: Camera / PDF / Batch Folder"]
+    LIVEUI["Gemini Live Overlay: Voice + 1fps Camera / Screen Share"]
+    RECV["Receivables & Review Queue: 1-Tap Bank Match / Approve / Reject"]
   end
 
-  subgraph Gemini["Google Gemini APIs"]
-    EXT["2. Extract: Gemini Multimodal -> Structured JSON Schema"]
-    EXP["5. Explain: Gemini turns verified check JSON into Hindi/English"]
-    LIVE["Gemini Live API (Voice + Function Calling)"]
+  subgraph Gemini["Google Gemini 4 Stack"]
+    DEC["gemini-decision-2 (0-Token Folder Gate & Triage)"]
+    EXT["gemini-4-helium / gemini-4-hydrogen -> Escalate: gemini-4-neon"]
+    LIVE["gemini-4-live (12 NON_BLOCKING Tools incl. verify_live_frame)"]
   end
 
-  subgraph Core["Cloud Run Backend (Pure Code, Zero LLM in Math)"]
-    CHK["3. Deterministic Verification Engine (6 checks in integer paise)"]
-    VRD["4. Risk Verdict: Deterministic weights -> LOW / MEDIUM / HIGH"]
+  subgraph Core["Cloud Run Backend (Express 5 + Pure Code, Zero LLM Math)"]
+    CHK["Deterministic Verification Engine (BigInt Paise + 6 Checks)"]
+    GMAIL["Gmail Read-Only Sync + SPF/DKIM + Last-4 Bank UTR Matcher"]
+    VRD["Risk Verdict & Balance Engine -> LOW / MEDIUM / HIGH"]
   end
 
-  FS[("Cloud Firestore: Invoices, Supplier History, Check Results, Approvals")]
+  FS[("Cloud Firestore: Invoices, Receivables, GST, Brain Facts, Bank Alerts & AES-256-GCM Token Vault")]
 
-  ING --> EXT
-  EXT -->|"Structured bill JSON"| CHK
-  CHK <-->|"Duplicate and supplier history lookup"| FS
-  CHK -->|"Check results: check, pass, severity, detail"| VRD
-  VRD -->|"Verified verdict JSON"| EXP
-  EXP -->|"Grounded Hindi/English summary"| APP
-  VOX <-->|"Bidirectional audio"| LIVE
-  LIVE -->|"Function call to fetch verdict"| VRD
-  VRD -->|"Verified facts only"| LIVE
-  APP -->|"Timestamped Approve / Reject"| FS
+  ING --> DEC
+  DEC -->|"Skip junk (0 tokens) / Keep financial"| EXT
+  EXT -->|"Structured JSON"| CHK
+  GMAIL -->|"SPF/DKIM verified bank DEBIT/CREDIT + attachments"| CHK
+  CHK <-->|"Duplicates, history & bank UTR lookup"| FS
+  CHK --> VRD
+  VRD --> RECV
+  LIVEUI <-->|"Bidirectional audio + 1fps video frames"| LIVE
+  LIVE <-->|"verify_live_frame + ledger tools"| VRD
+  RECV -->|"Owner Approve / Reject / Confirm Paid"| FS
 ```
 
 </details>
-
-### Hard engineering rules
-
-From [`AGENT.md`](AGENT.md):
-
-- **The LLM never computes money.** All arithmetic, GST calculations, checksums, and totals run in backend code using integer paise (no floats). Gemini extracts and explains; code verifies.
-- **No payment or ledger write without explicit owner approval.** Munim only recommends and records the owner's Approve / Reject decision.
-- **Zero hardcoded secrets.** API keys and cloud credentials come exclusively from environment variables locally and Secret Manager / ADC on Cloud Run. `.env` files and service-account keys are git-ignored.
-- **Real API calls end to end.** No hardcoded demo verdicts or mocked Gemini responses.
 
 ---
 
@@ -255,127 +227,70 @@ From [`AGENT.md`](AGENT.md):
 
 | Layer | Technology | Role |
 |---|---|---|
-| **Multimodal & structured extraction** | [Gemini API](https://ai.google.dev/) (Vision + Structured Output + Function Calling) | Extracts invoice fields into a strict JSON schema and narrates verified check results in Hindi/English |
-| **Real-time voice** | [Gemini Live API](https://ai.google.dev/) | Low-latency Hindi/English voice conversation grounded in backend verdicts via function calling |
-| **Prompt & schema iteration** | [Google AI Studio](https://aistudio.google.com/) | Prompt tuning and structured-output testing against Indian GST and *kacha* bill samples |
-| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), 5-branch workspace ledger tree advisor, 13-week cash forecast, and Firestore integration |
-| **Frontend & Mobile APK** | [React](https://react.dev/) + [Vite](https://vite.dev/) + [Android APK](android/munim-app.apk) | Voice-first Beige & Forest Green PWA (`Agent`, `Dashboard`, `Documents`, `Receivables`, `GST & Reports`, `Company Brain`) + signed Android APK (`/munim-app.apk`) |
-| **Database** | [Cloud Firestore](https://firebase.google.com/docs/firestore) | Stores extracted invoices, supplier payment history, check outputs, review queue, and timestamped approvals |
-| **Hosting** | [Google Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | Live in `asia-south1` ([`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)) |
+| **Decision gate & folder triage** | **`gemini-decision-2`** (`v1beta`) | Sub-second 0-output-token document classification, legibility scoring, handwritten & tamper detection |
+| **Multimodal & reasoning models** | **`gemini-4-helium`** (primary) · **`gemini-4-hydrogen`** · **`gemini-4-neon`** · **`gemini-3.5-flash-lite`** | High-accuracy structured invoice, bank alert & ledger extraction + grounded Hinglish summaries |
+| **Real-time voice & vision** | **`gemini-4-live`** (`en-in-advisor-3` / `hi-in-advisor-12`) | Live bidirectional voice + camera/screen sharing with 12 `NON_BLOCKING` backend tools (`verify_live_frame`, `get_bank_alerts_and_inbox`, etc.) |
+| **Gmail & UTR pipeline** | Gmail API (`gmail.readonly`) + Node `crypto` AES-256-GCM | Last-4 account/card alert matching, SPF/DKIM & injection checks, and attachment ingestion |
+| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | `BigInt` paise verification engine, 13-week cash forecast, MSME s.16 calculator, GSTR-3B ITC reconciliation |
+| **Frontend & Mobile APK** | [React](https://react.dev/) + [Vite](https://vite.dev/) + [Android APK](android/munim-app.apk) | Editorial Beige & Forest Ink PWA + signed Android APK (`/munim-app.apk`) |
+| **Database & Hosting** | [Cloud Firestore](https://firebase.google.com/docs/firestore) & [Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | `asia-south1` container with Secret Manager `GEMINI_API_KEY` |
 
 ---
 
 ## 🚀 Getting started
 
 > [!NOTE]
-> **Live Deployment (Gemini 4 Sprint — Google Gurugram, Fri 18 Dec 2026):** Munim is live on Google Cloud Run (`asia-south1`) at **[`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)**. Full architecture, design, and security documentation live in [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md), [`AUDIT_REPORT.md`](AUDIT_REPORT.md), [`DECISIONS.md`](DECISIONS.md), and [`Design.md`](Design.md).
-
-### Prerequisites
-
-- **Node.js 22+** (for both the React + Vite frontend and Express 5 TypeScript backend)
-- A **Gemini API key** from [Google AI Studio](https://aistudio.google.com/)
-- A **Google Cloud project** with **Cloud Firestore** and **Cloud Run** enabled (for duplicate/history checks and deployment)
+> **Live Cloud Run (`asia-south1`):** **[`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)**
+> **Signed Android APK:** **[`https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk`](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)** (source in [`android/`](android/README.md))
 
 ### Environment variables
 
-Copy `.env.example` to `.env` (never commit `.env` or any credential JSON—both are blocked in [`.gitignore`](.gitignore)).
+Copy `.env.example` to `.env` (never commit `.env` or keys—blocked in [`.gitignore`](.gitignore)).
 
 | Variable | Required | Purpose |
 |---|:---:|---|
-| `GEMINI_API_KEY` | ✅ | Authenticates Gemini API (multimodal extraction, explanations, Gemini Live API) |
-| `GOOGLE_CLOUD_PROJECT` | ✅ | GCP project ID hosting Firestore and Cloud Run |
+| `GEMINI_API_KEY` | ✅ | Authenticates Gemini 4 APIs (`gemini-4-helium`, `gemini-4-live`, `gemini-decision-2`, `gemini-4-neon`) |
+| `GOOGLE_CLOUD_PROJECT` | ✅ | GCP project ID (`geminisprint26del-4687`) hosting Firestore and Cloud Run |
 | `FIRESTORE_DATABASE_ID` | | Firestore database ID (defaults to `(default)`) |
-| `GOOGLE_APPLICATION_CREDENTIALS` | | Local development only: path to service-account key (on Cloud Run, use ADC / Secret Manager instead) |
-| `PORT` | | HTTP server port (defaults to `8080` for Cloud Run compatibility) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables live Gmail OAuth alongside built-in **Business Inbox Sync** |
+| `TOKEN_ENCRYPTION_KEY` / `OAUTH_STATE_SECRET` | Optional | 32-byte encryption & HMAC secrets for sealed Gmail OAuth tokens |
+| `PORT` | | HTTP server port (defaults to `8080`) |
 
-Example `.env` placeholder template:
-
-```bash
-GEMINI_API_KEY=your_gemini_api_key_here
-GOOGLE_CLOUD_PROJECT=your_gcp_project_id
-FIRESTORE_DATABASE_ID=(default)
-PORT=8080
-```
-
-### Local development
+### Local development & tests
 
 ```bash
-# 1. Clone the repository
+# 1. Clone and install
 git clone https://github.com/Ishaan-nasir/munim.git
 cd munim
 
-# 2. Configure local environment variables (never commit .env)
-cp .env.example .env
-
-# 3. Install backend dependencies and run all 17 unit tests
+# 2. Run all 33 deterministic engine, API & security tests
 cd server
 npm install
 npm test
 
-# 4. Build the frontend SPA
+# 3. Build frontend SPA & backend
 cd ../web
 npm install
 npm run build
-
-# 5. Build and run the full-stack server (serves React UI + API on http://localhost:8080)
 cd ../server
 npm run build
 node dist/index.js
-
-# Optional: run the live 15-case synthetic + adversarial Gemini 4 evaluation suite
-npx tsx scripts/run-eval.ts
 ```
 
-### Deployment (Cloud Run)
-
-The React + Vite frontend and verification backend are packaged into a single non-root **Cloud Run** container (`Dockerfile`), with `GEMINI_API_KEY` injected via Google Cloud Secret Manager (never baked into the container image). Reproducible bootstrap and cleanup helpers live in [`infra/setup.sh`](infra/setup.sh) and [`infra/teardown.sh`](infra/teardown.sh).
-
-- **Live URL:** [`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)
-- **Installable Android APK:** [`https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk`](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk) (also built at [`android/munim-app.apk`](android/munim-app.apk); full Kotlin/Compose Android Studio project in [`android/`](android/README.md))
-
-> [!IMPORTANT]
-> Browser microphone access for **Gemini Live API** requires a secure context (`HTTPS` on Cloud Run, or `localhost` during local development).
-
 ---
 
-## 🚦 Roadmap
+## ✅ Shipped capabilities & Verification
 
-<table>
-<tr><th>✅ Sprint MVP (Shipped)</th><th>🔭 Post-sprint</th></tr>
-<tr>
-<td valign="top">
-
-- [x] Multimodal bill extraction endpoint with strict JSON Schema (`gemini-decision-2` + `gemini-4-hydrogen` / `gemini-4-neon`)
-- [x] All 6 core checks + 3-Layer GSTIN Shield + Indian date sanity & TDS 194C/194J checks in `BigInt` paise (`24/24` unit & API tests)
-- [x] Cloud Firestore 5-branch ledger tree (`Payables`, `Receivables`, `GST Filings`, `Company Brain`, `Past Chats`)
-- [x] Deterministic cash & GST engines: 13-week cash forecast, MSME s.16 interest, 3-tone Email/WhatsApp reminders, GSTR-3B `Keep/Reverse ITC` toggle, & CA Purchase Register CSV
-- [x] Gemini Live API (`gemini-4-live`) Indian advisor voices (`en-in-advisor-3` / `hi-in-advisor-12`) with 10 `NON_BLOCKING` tools
-- [x] Beige & Forest Green Voice-First UI + signed [`munim-app.apk`](android/munim-app.apk)
-- [x] Single-service Cloud Run deployment (`asia-south1`) + [`docs/media/architecture.png`](docs/media/architecture.png)
-
-</td>
-<td valign="top">
-
-- **WhatsApp front end:** forward supplier bill photos directly from WhatsApp chats
-- **Bank statement reconciliation:** upload bank PDFs and match payouts against approved bills
-- **Supplier risk scores over time:** track repeat red flags, GSTIN mismatches, and billing anomalies per vendor
-
-</td>
-</tr>
-</table>
-
----
-
-## 📊 Verification & Live Eval Accuracy
-
-| Suite | Result | Notes |
+| Area | Status / Result | Notes |
 |---|---|---|
-| **Deterministic Engine & Security Tests** (`cd server && npm test`) | **24 / 24 passed** (2 files) | Covers mod-36 GSTIN, `BigInt` paise math, date-aware GST 2.0 slabs (`22 Sep 2025`), Place of Supply precedence, seed integrity, duplicate fallback, CSRF, IDOR & atomic state transitions |
-| **Live Gemini 4 Pipeline Eval** (`cd server && npx tsx scripts/run-eval.ts`) | **15 / 15 passed** | Caught **8 / 8** planted fraud/compliance sample traps, passed **2 / 2** clean GST bills with **0 false alarms**, and passed **5 / 5** extra prompt-injection / *kacha* / GSTIN edge cases |
+| **Deterministic Engine, Security & Overnight Tests** (`cd server && npm test`) | **33 / 33 passed** (3 files) | Covers mod-36 GSTIN, `BigInt` paise math, GST 2.0 slabs, duplicate/UTR bank match, SPF/DKIM & injection checks, `/api/integrations/gmail/*`, and `/api/ingest/batch-scan` |
+| **Live Gemini 4 Synthetic Stress-Test** (external CLYVE synthetic fixtures) | **Verified cleanly** | `gemini-decision-2` -> `gemini-4-helium` (`minimal`) extracted 1–4 line bills accurately and caught synthetic `"00"` GSTIN state code + PO-number-as-amount mismatch |
+| **Live Gemini 4 Pipeline Eval** (`cd server && npx tsx scripts/run-eval.ts`) | **15 / 15 passed** | Caught **8 / 8** planted traps & passed **2 / 2** clean bills with **0 false alarms** |
+| **Brand Kit & Cross-Surface UI** | **Shipped** | Geometric Ledger-Shield monogram in SVG/PNG/Android Adaptive Icon + editorial redesign across Overview, Bills, Receivables, GST & ITC, Review Queue, Memory, History, Settings, & Auth |
 
 ### Built on / Prior Work
 
-Munim adapts core Indian financial verification patterns originally developed in our earlier compliance architecture (Clyve / Metior)—specifically integer-paise money arithmetic, ISO 7064 mod-36 GSTIN validation, Indian date/TDS rules, MSME s.16 late-payment interest, 13-week cash forecasting, and structured ledger retrieval—and rebuilds them natively onto **Gemini 4** (`gemini-decision-2`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-live`), **Cloud Firestore**, **Cloud Run (`asia-south1`)**, and Android.
+Munim adapts core Indian financial verification and bank-alert matching architecture originally developed in our earlier compliance architecture (Clyve / Metior)—integer-paise money arithmetic, ISO 7064 mod-36 GSTIN validation, Indian date/TDS rules, MSME s.16 interest, 13-week cash forecasting, and read-only Gmail last-4 UTR reconciliation—and rebuilds them cleanly onto **Gemini 4** (`gemini-decision-2`, `gemini-4-helium`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-live`), **Cloud Firestore**, **Cloud Run (`asia-south1`)**, and Android.
 
 ---
 
@@ -383,10 +298,7 @@ Munim adapts core Indian financial verification patterns originally developed in
 
 **Ishaan Nasir** · B.Tech CSE, Manipal University Jaipur · [LinkedIn](https://linkedin.com/in/ishaan-nasir) · [@Ishaan-nasir](https://github.com/Ishaan-nasir)
 
-- 📄 Engineering specification & sprint build plan: [`AGENT.md`](AGENT.md)
-- 📽️ Shortlisted pitch deck: [`Munim_Gemini_Sprint_Deck.pdf`](Munim_Gemini_Sprint_Deck.pdf)
-
----
+- 📄 Engineering specification: [`AGENT.md`](AGENT.md) · [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) · [`brand/BRAND.md`](brand/BRAND.md)
 
 <div align="center">
 <sub>Code verifies · Gemini explains · the owner decides.</sub>

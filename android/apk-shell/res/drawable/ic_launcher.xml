@@ -1,13 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Munim mark: an open bahi-khata whose spine dips into an M, brass ribbon. Source: brand/mark.svg -->
+<!-- Munim Ledger-Shield "M" launcher icon with brass verification keystone. Source: brand/mark.svg -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="128"
     android:viewportHeight="128">
-    <path android:fillColor="#14532D" android:pathData="M30,0 L98,0 A30,30 0 0,1 128,30 L128,98 A30,30 0 0,1 98,128 L30,128 A30,30 0 0,1 0,98 L0,30 A30,30 0 0,1 30,0 Z" />
-    <path android:fillColor="#F5EFE6" android:pathData="M18,30 C32,25 50,28 61,46 L61,100 C50,89 32,86 18,90 Z" />
-    <path android:fillColor="#F5EFE6" android:pathData="M110,30 C96,25 78,28 67,46 L67,100 C78,89 96,86 110,90 Z" />
-    <path android:pathData="M27,52 C36,49 45,50 53,56 M27,63 C36,60 45,61 53,67 M27,74 C36,71 45,72 53,78 M101,52 C92,49 83,50 75,56 M101,63 C92,60 83,61 75,67 M101,74 C92,71 83,72 75,78" android:strokeColor="#8CAA95" android:strokeWidth="2.6" android:strokeLineCap="round" />
-    <path android:fillColor="#C9A55C" android:pathData="M60,98 L60,118 L64,113.5 L68,118 L68,98 Z" />
+    <path
+        android:fillColor="#0F3321"
+        android:pathData="M30,0 L98,0 A30,30 0 0,1 128,30 L128,98 A30,30 0 0,1 98,128 L30,128 A30,30 0 0,1 0,98 L0,30 A30,30 0 0,1 30,0 Z" />
+    <path
+        android:pathData="M27,94 L27,39.5 C27,36.4 30.8,34.9 33,37.1 L64,68.5 L95,37.1 C97.2,34.9 101,36.4 101,39.5 L101,94"
+        android:strokeColor="#F5EFE6"
+        android:strokeWidth="13.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M64,70 L64,95"
+        android:strokeColor="#C9A55C"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#C9A55C"
+        android:pathData="M64,26.5 A6.5,6.5 0 1,1 63.99,26.5 Z" />
 </vector>

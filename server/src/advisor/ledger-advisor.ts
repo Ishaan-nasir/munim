@@ -931,7 +931,9 @@ export async function askWorkspaceAdvisor(input: {
   const useDeepReasoning = /compar|history|trend|audit|why|kyun|difference|all suppliers|sab/.test(
     qLower,
   );
-  const chosenModel = useDeepReasoning ? models.reasoning : models.fast;
+  const chosenModels = useDeepReasoning
+    ? [models.reasoning, models.fast, models.secondaryFallback]
+    : [models.fast, models.secondaryFallback];
 
   const recentConversation = (input.conversationHistory ?? [])
     .slice(-8)
@@ -1003,78 +1005,80 @@ export async function askWorkspaceAdvisor(input: {
     ...nonVoid.map((inv) => JSON.stringify(inv)),
   ];
 
-  const startedAt = Date.now();
-  try {
-    const ai = getV1Client();
-    const interaction = await withTimeout(
-      ai.interactions.create({
-        model: chosenModel,
-        system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot grounded in the workspace ledger tree (Payables, Receivables, GST Filings, Company Memory, Past Chats).
+  const ai = getV1Client();
+  for (const modelChoice of chosenModels) {
+    const startedAt = Date.now();
+    try {
+      const interaction = await withTimeout(
+        ai.interactions.create({
+          model: modelChoice,
+          system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot grounded in the workspace ledger tree (Payables, Receivables, GST Filings, Company Memory, Past Chats).
 RULES:
 - Match the owner's language warmly and naturally (conversational Hinglish when Hindi/Hinglish words are used, clear Indian English otherwise).
 - Use \`recentConversation\` seamlessly so follow-ups from voice or prior chat turns stay continuous.
 - Quote ONLY exact numbers, dates, ARN codes, GSTINs, and invoice numbers present in the JSON below. Never compute new math.
 - If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for 1-tap review & send (never say it was sent automatically).
 - Keep answers crisp (2-4 human sentences, no markdown noise).`,
-        input: `Owner question: "${question}"\n\nVerified Workspace Records JSON:\n${JSON.stringify(contextPayload)}`,
-        generation_config: {
-          thinking_level: THINKING_LEVELS.explain,
-          temperature: 0.2,
-          max_output_tokens: 450,
-        },
-        store: false,
-      }),
-      TIMEOUTS_MS.explain,
-      'advisor.create',
-    );
+          input: `Owner question: "${question}"\n\nVerified Workspace Records JSON:\n${JSON.stringify(contextPayload)}`,
+          generation_config: {
+            thinking_level: THINKING_LEVELS.explain,
+            temperature: 0.2,
+            max_output_tokens: 450,
+          },
+          store: false,
+        }),
+        TIMEOUTS_MS.explain,
+        'advisor.create',
+      );
 
-    const candidate = (interaction.output_text ?? '').trim();
-    const guard = verifyExplanationNumerals(candidate, corpus);
-    if (candidate && guard.ok) {
+      const candidate = (interaction.output_text ?? '').trim();
+      const guard = verifyExplanationNumerals(candidate, corpus);
+      if (candidate && guard.ok) {
+        logGenAI({
+          operation: 'advisor',
+          model: modelChoice,
+          apiVersion: 'v1',
+          prompt: question,
+          output: { answerLen: candidate.length, citations: citations.length, treeNodes: tree.totalNodes },
+          durationMs: Date.now() - startedAt,
+          status: 'ok',
+        });
+        return {
+          question,
+          answer: candidate,
+          citations,
+          figures,
+          askNext,
+          searchedBillCount: nonVoid.length,
+          totalWorkspaceBills: nonVoid.length,
+          treeNodesWalked: tree.totalNodes,
+          ...(reminderDraft ? { reminderDraft } : {}),
+          modelUsed: modelChoice,
+          source: 'gemini_grounded',
+          toolUsed,
+        };
+      }
+
       logGenAI({
         operation: 'advisor',
-        model: chosenModel,
+        model: modelChoice,
         apiVersion: 'v1',
         prompt: question,
-        output: { answerLen: candidate.length, citations: citations.length, treeNodes: tree.totalNodes },
+        output: { rejectedTokens: guard.offendingTokens },
         durationMs: Date.now() - startedAt,
-        status: 'ok',
+        status: 'fallback',
       });
-      return {
-        question,
-        answer: candidate,
-        citations,
-        figures,
-        askNext,
-        searchedBillCount: nonVoid.length,
-        totalWorkspaceBills: nonVoid.length,
-        treeNodesWalked: tree.totalNodes,
-        ...(reminderDraft ? { reminderDraft } : {}),
-        modelUsed: chosenModel,
-        source: 'gemini_grounded',
-        toolUsed,
-      };
+    } catch (err) {
+      logGenAI({
+        operation: 'advisor',
+        model: modelChoice,
+        apiVersion: 'v1',
+        prompt: question,
+        durationMs: Date.now() - startedAt,
+        status: 'fallback',
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
     }
-
-    logGenAI({
-      operation: 'advisor',
-      model: chosenModel,
-      apiVersion: 'v1',
-      prompt: question,
-      output: { rejectedTokens: guard.offendingTokens },
-      durationMs: Date.now() - startedAt,
-      status: 'fallback',
-    });
-  } catch (err) {
-    logGenAI({
-      operation: 'advisor',
-      model: chosenModel,
-      apiVersion: 'v1',
-      prompt: question,
-      durationMs: Date.now() - startedAt,
-      status: 'fallback',
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
   }
 
   return {
@@ -1087,7 +1091,7 @@ RULES:
     totalWorkspaceBills: nonVoid.length,
     treeNodesWalked: tree.totalNodes,
     ...(reminderDraft ? { reminderDraft } : {}),
-    modelUsed: chosenModel,
+    modelUsed: chosenModels[0]!,
     source: 'deterministic_fallback',
     toolUsed,
   };

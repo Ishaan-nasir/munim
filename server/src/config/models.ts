@@ -11,6 +11,7 @@ export interface ModelCatalog {
   decision: string;
   fast: string;
   reasoning: string;
+  secondaryFallback: string;
   fallback: string;
   live: string;
   transcribe: string;
@@ -19,13 +20,15 @@ export interface ModelCatalog {
 
 /**
  * Returns the active Gemini model IDs, honoring optional centralized env overrides.
+ * Runs a 100% Gemini 4-first stack (`gemini-4-helium` primary, `gemini-4-hydrogen` fallback).
  */
 export function getModels(): ModelCatalog {
   const { modelOverrides } = getEnv();
   return {
     decision: modelOverrides.decision || 'gemini-decision-2',
-    fast: modelOverrides.fast || 'gemini-4-hydrogen',
+    fast: modelOverrides.fast || 'gemini-4-helium',
     reasoning: modelOverrides.reasoning || 'gemini-4-neon',
+    secondaryFallback: modelOverrides.secondaryFallback || 'gemini-4-hydrogen',
     fallback: modelOverrides.fallback || 'gemini-3.5-flash-lite',
     live: modelOverrides.live || 'gemini-4-live',
     transcribe: modelOverrides.transcribe || 'gemini-transcribe-1',
@@ -35,8 +38,9 @@ export function getModels(): ModelCatalog {
 
 export const THINKING_LEVELS = {
   triageDefault: 'low',
-  extractPrinted: 'low',
+  extractPrinted: 'minimal',
   extractHandwritten: 'high',
+  extractSecondary: 'low',
   extractFallback: 'minimal',
   explain: 'low',
   liveDefault: 'minimal',

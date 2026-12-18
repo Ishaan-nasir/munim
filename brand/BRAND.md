@@ -1,19 +1,15 @@
-# Munim brand
+# Munim Brand Identity System (`brand/BRAND.md`)
 
-A traditional munim kept the shop's bahi-khata; this one checks the bill before you pay. The mark is that ledger, open: two ruled pages whose spine dips into an M, with a brass ribbon marking today's page. Warm paper, forest green, a brass ledger rule.
-
-| Token | Value | Use |
-|---|---|---|
-| Forest | `#14532D` | brand, primary buttons, the mark |
-| Forest deep | `#0F3321` | the one dark band, pressed states |
-| Paper | `#F5EFE6` | page ground |
-| Paper light | `#FBF8F3` | cards |
-| Ink | `#161B17` | text |
-| Ink muted | `#3D4840` | secondary text (7:1 on paper) |
-| Brass | `#C9A55C` | the ribbon in the mark, thin rules only; never text |
-| Kumkum | `#B3261E` | problems only: a failed check, Hold payment. Never decoration, never a zero |
-
-Type: Fraunces (display, the wordmark, page titles), Plus Jakarta Sans (text), IBM Plex Mono (GSTIN, invoice numbers, ARN only; its Z never reads as 2).
-
-Files: `mark.svg` (the seal), `mark-small.svg` (16 to 32 px, pages without ruling), `mark-mono.svg` (one colour, `currentColor`), `mark-maskable.svg` (Android/PWA, 34 percent safe padding), `wordmark.svg`, `png/` (favicons, touch and PWA icons, social card). `generate.mjs` rebuilds every PNG.
-Do not: add a dot, glow, sparkle, ₹ sign or inner border to the mark; set the wordmark in any other face; use red for anything that is fine.
+- **Wordmark:** `Munim` in **Fraunces** (`600` semi-bold, `-0.015em` tracking).
+- **Mark:** Sculptural geometric **Ledger-Shield "M"** monogram inside an archival rounded square seal (`#0F3321` → `#14532D`) with an upright brass verification spine (`#C9A55C`) and brass keystone node at top-center. Reads cleanly from `16px` favicon to `108dp` Android launcher icon.
+- **Primary Palette:**
+  - Deep Forest `#0F3321` · Forest Accent `#14532D` · Emerald `#15803D`
+  - Archival Paper `#F4EFE6` · Light Ivory Surface `#FDFBF7` · Warm Hairline `#DFD5C2`
+  - Ledger Ink `#161B17` · Secondary Ink `#3D4840` · Muted `#6B6559`
+  - Burnished Brass `#C9A55C` (thin seal rules, brand keystone & highlight accents — never body text)
+  - Kumkum `#B3261E` (strictly for genuine non-zero financial risk or overdue liabilities — never on `₹0`)
+- **Typography:**
+  - **Display:** `Fraunces` (editorial headings, hero balances, brand wordmark)
+  - **UI & Currency:** `Plus Jakarta Sans` (`tabular-nums` for rupee amounts `₹1,64,500`)
+  - **Codes & IDs:** `IBM Plex Mono` (strictly for GSTINs, invoice numbers, ARNs, UTRs)
+- **Voice:** Calm, trustworthy Indian chartered-ledger co-pilot. Plain English / natural Roman Hinglish, zero internal engineering jargon.

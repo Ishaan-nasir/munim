@@ -20,6 +20,10 @@ import { generateGroundedExplanation } from '../gemini/explain.js';
 import { extractInvoiceFields } from '../gemini/extract.js';
 import { triageUploadedDocument } from '../gemini/triage.js';
 import {
+  findMatchingDebitAlertForInvoice,
+  listWorkspaceBankAlerts,
+} from '../integrations/gmail-store.js';
+import {
   acquireAnalysisSlot,
   createRateLimiter,
   getActorContext,
@@ -181,7 +185,7 @@ export function buildInvoicesRouter(): Router {
           priorApprovedPaise: [],
         });
 
-        const [duplicateMatch, priorApprovedPaise, workspaceInvoices, profile] = await Promise.all([
+        const [duplicateMatch, priorApprovedPaise, workspaceInvoices, profile, bankAlerts] = await Promise.all([
           store.findDuplicate(
             workspaceId,
             tempPreChecks.duplicateKey,
@@ -194,6 +198,7 @@ export function buildInvoicesRouter(): Router {
           ),
           store.listInvoices(workspaceId, 50),
           getBusinessProfile(workspaceId),
+          listWorkspaceBankAlerts(workspaceId),
         ]);
 
         const gstinRegistryCheck = await verifyGstinRegistryLayers({
@@ -205,12 +210,32 @@ export function buildInvoicesRouter(): Router {
           existingInvoices: workspaceInvoices.items,
         });
 
+        const matchingBankDebit = findMatchingDebitAlertForInvoice(
+          bankAlerts,
+          extraction.extracted.supplierName,
+          tempPreChecks.grandTotalPaise,
+        );
+        const extraChecks = [gstinRegistryCheck];
+        if (matchingBankDebit && !duplicateMatch) {
+          extraChecks.push({
+            check: 'bank_debit_match',
+            pass: false,
+            severity: 'HIGH',
+            detail: `Matched ${matchingBankDebit.bankName} **${matchingBankDebit.last4} DEBIT of ${matchingBankDebit.amountFormatted} on ${matchingBankDebit.txnDate} (UTR ${matchingBankDebit.referenceUtr}) — possible already-paid bill.`,
+            meta: {
+              bankAlertId: matchingBankDebit.id,
+              referenceUtr: matchingBankDebit.referenceUtr,
+              last4: matchingBankDebit.last4,
+            },
+          });
+        }
+
         const verified = runAllVerificationChecks({
           extracted: extraction.extracted,
           triage,
           duplicateMatch,
           priorApprovedPaise,
-          extraChecks: [gstinRegistryCheck],
+          extraChecks,
           homeStateCode: profile.homeStateCode,
         });
 

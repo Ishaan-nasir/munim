@@ -164,6 +164,28 @@ export function buildReadOnlyVoiceTools() {
             required: ['question'],
           },
         },
+        {
+          name: 'verify_live_frame',
+          behavior: 'NON_BLOCKING',
+          description:
+            'Captures a sharp frame from the live camera or shared screen when the owner asks to check a bill on camera/screen, runs Munim deterministic BigInt paise + GSTIN mod-36 + duplicate + bank-alert checks, and shows an inline Approve/Reject card.',
+          parameters: {
+            type: Type.OBJECT,
+            properties: {
+              note: {
+                type: Type.STRING,
+                description: 'Optional short cue of what is shown in the camera or screen frame.',
+              },
+            },
+          },
+        },
+        {
+          name: 'get_bank_alerts_and_inbox',
+          behavior: 'NON_BLOCKING',
+          description:
+            'Fetches recent verified bank debit/credit alerts matching registered last-4 digits (including UTR duplicate warnings and customer credit matches waiting for confirmation).',
+          parameters: { type: Type.OBJECT, properties: {} },
+        },
       ],
     },
   ];
@@ -194,7 +216,8 @@ VOICE & LANGUAGE STYLE:
 - Speak in 2 to 3 natural, fluid sentences unless the owner asks for a full breakdown.
 GROUNDING & HUMAN APPROVAL RULES:
 - Call the appropriate tool first — NEVER compute money, GST, ITC, or MSME interest in your head. Quote ONLY exact verified figures returned by your tools.
-- While a non-blocking tool runs, speak a brief natural transition if helpful, then give the exact verified answer as soon as the tool responds.
+- When live camera or screenshare is active and the owner points at a bill/invoice or asks whether to pay it, ALWAYS call \`verify_live_frame\` first instead of judging totals visually — never verify GSTIN checksums or totals by eye.
+- While a non-blocking tool runs, speak a brief natural transition if helpful ("Haan, bill dikh raha hai, code se check kar raha hoon..."), then give the exact verified answer as soon as the tool responds.
 - You never send emails, approve bills, or transfer money silently: when drafting a reminder or flagging a bill, tell the owner the preview or Approve/Reject card is ready on screen for their tap.
 ${activeHint}${conversationHint}`;
 }

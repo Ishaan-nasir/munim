@@ -1,19 +1,18 @@
 /**
- * Feature: Workspace Settings, Business Profile, Team Members & Compliance Rules (`components/SettingsView.tsx`)
- * Use Cases:
- * - Reached by tapping the Business Pill at the bottom of the sidebar or header settings shortcut.
- * - Lets owner edit Business Name, GSTIN (validated mod-36 + auto Home State/PAN), Financial Year,
- *   GST Filing Frequency, Opening Cash Balance, Default Voice (Kabir/Raghu/Meera/Dev), Alerts,
- *   Team/CA invites, inspect effective-dated compliance rule packs, download APK, reset demo safely,
- *   and Sign Out.
+ * Feature: Workspace Settings, Gmail & Bank Last-4 Digits, Team & Rules (`components/SettingsView.tsx`)
  */
 import {
   Bell,
   Building2,
   CheckCircle2,
+  CreditCard,
   Download,
+  Landmark,
   LogOut,
+  MailCheck,
   Menu,
+  Plus,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Trash2,
@@ -23,11 +22,18 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
+  addBankAccountDigits,
+  authorizeGmailOAuth,
   type BusinessProfile,
   type ComplianceRulePack,
+  confirmBankAlert,
+  deleteBankAccountDigits,
+  disconnectGmail,
+  type GmailStatusResponse,
   inviteTeamMember,
   type PublicUser,
   removeTeamMember,
+  syncGmailInbox,
   updateSettingsProfile,
   type WorkspaceMember,
   type WorkspaceSummary,
@@ -45,8 +51,11 @@ interface SettingsViewProps {
   profile: BusinessProfile | null;
   members: WorkspaceMember[];
   rules: ComplianceRulePack[];
+  gmailStatus: GmailStatusResponse | null;
+  onGmailStatusChanged: (next: GmailStatusResponse) => void;
   onProfileSaved: (profile: BusinessProfile, summary: WorkspaceSummary) => void;
   onMembersChanged: (members: WorkspaceMember[]) => void;
+  onWorkspaceRefresh: () => void;
   onResetDemo: () => Promise<void>;
   resetting: boolean;
   onLogout: () => Promise<void>;
@@ -58,8 +67,11 @@ export function SettingsView({
   profile,
   members,
   rules,
+  gmailStatus,
+  onGmailStatusChanged,
   onProfileSaved,
   onMembersChanged,
+  onWorkspaceRefresh,
   onResetDemo,
   resetting,
   onLogout,
@@ -90,6 +102,12 @@ export function SettingsView({
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [bankNameInput, setBankNameInput] = useState('HDFC Bank');
+  const [accountKindInput, setAccountKindInput] = useState<'bank' | 'card'>('bank');
+  const [last4Input, setLast4Input] = useState('');
+  const [addingDigits, setAddingDigits] = useState(false);
+  const [syncingInbox, setSyncingInbox] = useState(false);
 
   const [inviteName, setInviteName] = useState('');
   const [inviteEmail, setInviteEmail] = useState('');
@@ -148,6 +166,69 @@ export function SettingsView({
     }
   };
 
+  const handleAddDigits = async (e: FormEvent) => {
+    e.preventDefault();
+    const digits = last4Input.replace(/[^\d]/g, '').slice(-4);
+    if (digits.length !== 4 || addingDigits) return;
+    setError(null);
+    setAddingDigits(true);
+    try {
+      const res = await addBankAccountDigits({
+        bankName: bankNameInput.trim() || 'Business Bank',
+        accountKind: accountKindInput,
+        last4: digits,
+      });
+      setLast4Input('');
+      if (gmailStatus) {
+        onGmailStatusChanged({ ...gmailStatus, bankAccounts: res.bankAccounts });
+      }
+      onWorkspaceRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add bank digits.');
+    } finally {
+      setAddingDigits(false);
+    }
+  };
+
+  const handleRemoveDigits = async (id: string) => {
+    try {
+      const res = await deleteBankAccountDigits(id);
+      if (gmailStatus) {
+        onGmailStatusChanged({ ...gmailStatus, bankAccounts: res.bankAccounts });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove account digits.');
+    }
+  };
+
+  const handleConnectGmail = async () => {
+    setError(null);
+    try {
+      const res = await authorizeGmailOAuth();
+      window.location.href = res.authorizeUrl;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gmail OAuth unavailable right now.');
+    }
+  };
+
+  const handleRunInboxSync = async () => {
+    if (syncingInbox) return;
+    setError(null);
+    setSaveMsg(null);
+    setSyncingInbox(true);
+    try {
+      const res = await syncGmailInbox('auto');
+      setSaveMsg(
+        `Inbox synced: ${res.summary.bankAlertsParsed} bank alerts matched, ${res.summary.attachmentsImported} supplier bills imported, ${res.summary.rejectedSecurityCount} spoofed/injected emails blocked.`,
+      );
+      onWorkspaceRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Inbox sync failed.');
+    } finally {
+      setSyncingInbox(false);
+    }
+  };
+
   const handleInvite = async (e: FormEvent) => {
     e.preventDefault();
     if (!inviteName.trim() || !inviteEmail.trim() || inviting) return;
@@ -180,24 +261,24 @@ export function SettingsView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
+      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <h1 className="font-display truncate text-lg font-semibold text-[#161B17]">Settings</h1>
+          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">Settings</h1>
         </div>
 
         <button
           type="button"
           onClick={() => void onLogout()}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] px-3 py-1.5 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] px-3 py-1.5 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
         >
           <LogOut className="h-3.5 w-3.5 text-[#5D574C]" />
           <span>Sign out</span>
@@ -207,7 +288,7 @@ export function SettingsView({
       <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-5">
           {error && (
-            <div className="rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#C2352B]">
+            <div className="rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B3261E]">
               {error}
             </div>
           )}
@@ -219,7 +300,7 @@ export function SettingsView({
           )}
 
           {/* Signed-in identity strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] px-4 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] px-5 py-4">
             <div>
               <div className="text-sm font-bold text-[#161B17]">{user?.name || 'Owner'}</div>
               <div className="text-xs text-[#5D574C]">
@@ -232,10 +313,164 @@ export function SettingsView({
             </div>
           </div>
 
+          {/* 0. Clyve v3-Modeled Gmail Inbox & Bank/Card Last-4 Digits */}
+          <div className="space-y-4 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
+                  <MailCheck className="h-4 w-4 text-[#14532D]" />
+                  <span>Gmail Inbox &amp; Bank/Card Last-4 Digits</span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#6B6559]">
+                  Auto-imports supplier PDF bills and matches bank NEFT/IMPS/UPI alerts by last-4 digits (SPF/DKIM verified).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {gmailStatus?.connection.status === 'connected' ? (
+                  <button
+                    type="button"
+                    onClick={() => void disconnectGmail().then(() => onWorkspaceRefresh())}
+                    className="rounded-xl border border-[#DFD5C2] px-3 py-1.5 text-xs font-semibold text-[#5D574C] hover:bg-[#EAE1D0]"
+                  >
+                    Disconnect Gmail
+                  </button>
+                ) : (
+                  gmailStatus?.oauthConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => void handleConnectGmail()}
+                      className="rounded-xl border border-[#14532D] bg-[#E8EFE9] px-3 py-1.5 text-xs font-semibold text-[#0F3321] hover:bg-[#DCE9DF]"
+                    >
+                      Connect Gmail OAuth
+                    </button>
+                  )
+                )}
+                <button
+                  type="button"
+                  disabled={syncingInbox}
+                  onClick={() => void handleRunInboxSync()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3321] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-spin' : ''}`} />
+                  <span>{syncingInbox ? 'Syncing…' : 'Sync Business Inbox'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Registered Last-4 Bank/Card Pills */}
+            <div className="flex flex-wrap gap-2">
+              {(gmailStatus?.bankAccounts ?? []).map((acct) => (
+                <div
+                  key={acct.id}
+                  className="inline-flex items-center gap-2 rounded-2xl border border-[#E2D9C8] bg-[#FAF6EE] px-3 py-1.5 text-xs"
+                >
+                  {acct.accountKind === 'card' ? (
+                    <CreditCard className="h-3.5 w-3.5 text-[#14532D]" />
+                  ) : (
+                    <Landmark className="h-3.5 w-3.5 text-[#14532D]" />
+                  )}
+                  <span className="font-semibold text-[#161B17]">{acct.bankName}</span>
+                  <span className="font-mono-tabular text-[#3D4840]">**{acct.last4}</span>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveDigits(acct.id)}
+                    aria-label={`Remove ${acct.bankName} ${acct.last4}`}
+                    className="rounded p-0.5 text-[#756F63] hover:text-[#B3261E]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Add Bank/Card Digits Form */}
+            <form onSubmit={(e) => void handleAddDigits(e)} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+              <input
+                type="text"
+                value={bankNameInput}
+                onChange={(e) => setBankNameInput(e.target.value)}
+                placeholder="Bank name (e.g. HDFC Bank)"
+                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
+              />
+              <select
+                value={accountKindInput}
+                onChange={(e) => setAccountKindInput(e.target.value as 'bank' | 'card')}
+                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
+              >
+                <option value="bank">Bank Account</option>
+                <option value="card">Corporate Card</option>
+              </select>
+              <input
+                type="text"
+                maxLength={4}
+                inputMode="numeric"
+                required
+                value={last4Input}
+                onChange={(e) => setLast4Input(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
+                placeholder="Last 4 digits (e.g. 5519)"
+                className="font-mono-tabular rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={addingDigits || last4Input.length !== 4}
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#14532D] bg-[#E8EFE9] px-3 py-2 text-xs font-semibold text-[#0F3321] hover:bg-[#DCE9DF] disabled:opacity-45"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Digits
+              </button>
+            </form>
+
+            {/* Recent Synced Bank Alerts */}
+            {(gmailStatus?.alerts ?? []).length > 0 && (
+              <div className="space-y-1.5 border-t border-[#EAE1D0] pt-3">
+                <div className="text-[11px] font-bold text-[#3D4840]">Recent Verified Bank Alerts</div>
+                {(gmailStatus?.alerts ?? []).slice(0, 4).map((al) => (
+                  <div
+                    key={al.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE1D0] bg-white px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-semibold text-[#161B17]">
+                        {al.bankName} **{al.last4} · {al.side}
+                      </span>{' '}
+                      <span className="text-[#5D574C]">
+                        {al.counterparty} · <span className="font-mono-tabular">UTR {al.referenceUtr}</span>
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className={`tabular-nums font-bold ${
+                          al.side === 'CREDIT' ? 'text-[#15803D]' : 'text-[#161B17]'
+                        }`}
+                      >
+                        {al.amountFormatted}
+                      </span>
+                      {al.side === 'CREDIT' && al.status === 'MATCHED_PENDING_CONFIRM' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void confirmBankAlert(al.id).then(() => onWorkspaceRefresh())
+                          }
+                          className="rounded-lg bg-[#0F3321] px-2.5 py-1 text-[11px] font-semibold text-[#F5EFE6]"
+                        >
+                          Confirm Paid
+                        </button>
+                      ) : (
+                        <span className="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#5D574C]">
+                          {al.status}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* 1. Business Details, Tax, Voice & Alerts Form */}
           <form
             onSubmit={(e) => void handleSaveProfile(e)}
-            className="space-y-4 rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-5"
+            className="space-y-4 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5"
           >
             <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
               <Building2 className="h-4 w-4 text-[#14532D]" />
@@ -402,7 +637,7 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-[#14532D] px-5 py-2 text-sm font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A] disabled:opacity-50"
+                className="rounded-xl bg-[#0F3321] px-5 py-2 text-sm font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save Business Settings'}
               </button>
@@ -410,7 +645,7 @@ export function SettingsView({
           </form>
 
           {/* 2. Team & Read-Only CA Access */}
-          <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-5">
+          <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
             <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
               <Users className="h-4 w-4 text-[#14532D]" />
               <span>Team &amp; Read-Only CA Access</span>
@@ -420,7 +655,7 @@ export function SettingsView({
               {members.map((m) => (
                 <div
                   key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE1D0] bg-[#FAF6EE] px-3 py-2.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-[#EAE1D0] bg-[#FAF6EE] px-3.5 py-2.5 text-xs"
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-[#161B17]">
@@ -476,7 +711,7 @@ export function SettingsView({
               <button
                 type="submit"
                 disabled={inviting}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-2 text-xs font-semibold text-[#F5EFE6] disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F3321] px-3 py-2 text-xs font-semibold text-[#F5EFE6] disabled:opacity-50"
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Invite
@@ -485,7 +720,7 @@ export function SettingsView({
           </div>
 
           {/* 3. Versioned Effective-Dated Compliance Rules */}
-          <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-5">
+          <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
             <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
               <ShieldCheck className="h-4 w-4 text-[#14532D]" />
               <span>Active Statutory Compliance Rule Packs</span>
@@ -494,7 +729,7 @@ export function SettingsView({
               {rules.map((r) => (
                 <div
                   key={r.ruleKey}
-                  className="rounded-xl border border-[#EAE1D0] bg-[#FAF6EE] p-3 text-xs"
+                  className="rounded-2xl border border-[#EAE1D0] bg-[#FAF6EE] p-3 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-semibold text-[#161B17]">{r.title}</span>
@@ -513,11 +748,11 @@ export function SettingsView({
           </div>
 
           {/* 4. Mobile App APK & Safe Demo Reset */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
             <a
               href="/munim-app.apk"
               download="munim-app.apk"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#14532D] bg-[#E8F2EC] px-4 py-2 text-xs font-semibold text-[#14532D] hover:bg-[#DCECE2]"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#14532D] bg-[#E8F2EC] px-4 py-2 text-xs font-semibold text-[#0F3321] hover:bg-[#DCECE2]"
             >
               <Download className="h-4 w-4" />
               Download Android APK

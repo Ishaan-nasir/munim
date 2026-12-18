@@ -30,10 +30,16 @@ const envSchema = z.object({
   GEMINI_DECISION_MODEL: z.string().trim().optional(),
   GEMINI_FAST_MODEL: z.string().trim().optional(),
   GEMINI_REASONING_MODEL: z.string().trim().optional(),
+  GEMINI_SECONDARY_FALLBACK_MODEL: z.string().trim().optional(),
   GEMINI_FALLBACK_MODEL: z.string().trim().optional(),
   GEMINI_LIVE_MODEL: z.string().trim().optional(),
   GEMINI_TRANSCRIBE_MODEL: z.string().trim().optional(),
   GEMINI_TTS_MODEL: z.string().trim().optional(),
+  GOOGLE_CLIENT_ID: z.string().trim().optional().default(''),
+  GOOGLE_CLIENT_SECRET: z.string().trim().optional().default(''),
+  OAUTH_STATE_SECRET: z.string().trim().optional().default(''),
+  TOKEN_ENCRYPTION_KEY: z.string().trim().optional().default(''),
+  PUBLIC_BASE_URL: z.string().trim().optional().default('https://munim-cwwm3j2fea-el.a.run.app'),
 });
 
 export interface AppEnv {
@@ -46,10 +52,16 @@ export interface AppEnv {
   allowMemoryStoreFallback: boolean;
   allowedOrigins: string[];
   repoRoot: string;
+  googleClientId: string;
+  googleClientSecret: string;
+  oauthStateSecret: string;
+  tokenEncryptionKey: string;
+  publicBaseUrl: string;
   modelOverrides: {
     decision?: string;
     fast?: string;
     reasoning?: string;
+    secondaryFallback?: string;
     fallback?: string;
     live?: string;
     transcribe?: string;
@@ -88,10 +100,16 @@ export function getEnv(forceReload = false): AppEnv {
       .map((s) => s.trim())
       .filter(Boolean),
     repoRoot: REPO_ROOT,
+    googleClientId: parsed.GOOGLE_CLIENT_ID,
+    googleClientSecret: parsed.GOOGLE_CLIENT_SECRET,
+    oauthStateSecret: parsed.OAUTH_STATE_SECRET,
+    tokenEncryptionKey: parsed.TOKEN_ENCRYPTION_KEY,
+    publicBaseUrl: (parsed.PUBLIC_BASE_URL || 'https://munim-cwwm3j2fea-el.a.run.app').replace(/\/+$/, ''),
     modelOverrides: {
       decision: parsed.GEMINI_DECISION_MODEL,
       fast: parsed.GEMINI_FAST_MODEL,
       reasoning: parsed.GEMINI_REASONING_MODEL,
+      secondaryFallback: parsed.GEMINI_SECONDARY_FALLBACK_MODEL,
       fallback: parsed.GEMINI_FALLBACK_MODEL,
       live: parsed.GEMINI_LIVE_MODEL,
       transcribe: parsed.GEMINI_TRANSCRIBE_MODEL,

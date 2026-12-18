@@ -17,12 +17,14 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AgentView } from './components/AgentView';
+import { AgentView, VOICE_OPTIONS } from './components/AgentView';
 import { AppSidebar, type NavSection } from './components/AppSidebar';
 import { AuthScreen } from './components/AuthScreen';
 import { CompanyBrainVendorsView } from './components/CompanyBrainVendorsView';
 import { DashboardInsightsView } from './components/DashboardInsightsView';
 import { DocumentsReviewView } from './components/DocumentsReviewView';
+import { FolderGapFillerModal } from './components/FolderGapFillerModal';
+import { GeminiLiveOverlay } from './components/GeminiLiveOverlay';
 import { GstReportsView } from './components/GstReportsView';
 import { HistoryView } from './components/HistoryView';
 import { MunimMark } from './components/MunimMark';
@@ -34,6 +36,7 @@ import {
   analyzeBill,
   askAdvisor,
   type AuthMeResponse,
+  type BatchScanResponse,
   type BusinessProfile,
   type ChatSummaryItem,
   type ComplianceRulePack,
@@ -42,12 +45,14 @@ import {
   fetchAuthMe,
   fetchChatById,
   fetchChats,
+  fetchGmailStatus,
   fetchHealth,
   fetchInvoices,
   fetchNotifications,
   fetchReviewQueue,
   fetchSamples,
   fetchSettingsProfile,
+  type GmailStatusResponse,
   type HealthResponse,
   type HistoryTimelineEntry,
   importRegisterCsv,
@@ -62,12 +67,13 @@ import {
   seedDemoBaseline,
   type StoredChatMessage,
   submitDecision,
+  syncGmailInbox,
   toggleStarChat,
   type WorkspaceAlertItem,
   type WorkspaceMember,
   type WorkspaceSummary,
 } from './lib/api';
-import { type LiveVoiceStatus, MunimVoiceController } from './lib/live-voice';
+import { type LiveVideoMode, type LiveVoiceStatus, MunimVoiceController } from './lib/live-voice';
 
 export function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -80,8 +86,11 @@ export function App() {
   const [navStack, setNavStack] = useState<NavSection[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [folderModalOpen, setFolderModalOpen] = useState(false);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [gmailStatus, setGmailStatus] = useState<GmailStatusResponse | null>(null);
+  const [syncingInbox, setSyncingInbox] = useState(false);
   const [samples, setSamples] = useState<SampleBill[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [activeInvoice, setActiveInvoice] = useState<InvoiceRecord | null>(null);
@@ -99,6 +108,9 @@ export function App() {
   const [voiceStatus, setVoiceStatus] = useState<LiveVoiceStatus>('idle');
   const [voiceDetail, setVoiceDetail] = useState<string | undefined>(undefined);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [liveVideoMode, setLiveVideoMode] = useState<LiveVideoMode>('none');
+  const [liveVideoStream, setLiveVideoStream] = useState<MediaStream | null>(null);
+  const [liveVerifiedInvoice, setLiveVerifiedInvoice] = useState<InvoiceRecord | null>(null);
   const [liveReminderDraft, setLiveReminderDraft] = useState<PaymentReminderDraft | null>(null);
 
   const [analyzing, setAnalyzing] = useState(false);
@@ -114,7 +126,7 @@ export function App() {
 
   const refreshWorkspace = useCallback(async () => {
     try {
-      const [h, s, invs, sum, ch, rq, hist, notif, settings] = await Promise.all([
+      const [h, s, invs, sum, ch, rq, hist, notif, settings, gm] = await Promise.all([
         fetchHealth(),
         fetchSamples(),
         fetchInvoices(30),
@@ -124,8 +136,10 @@ export function App() {
         fetchActivityHistory(),
         fetchNotifications(),
         fetchSettingsProfile(),
+        fetchGmailStatus().catch(() => null),
       ]);
       setHealth(h);
+      if (gm) setGmailStatus(gm);
       setSamples(s.samples);
       setInvoices(invs.items);
       setSummary(sum);
@@ -240,6 +254,14 @@ export function App() {
       },
       onLevel: (lvl) => setAudioLevel(lvl),
       onReminderDraft: (draft) => setLiveReminderDraft(draft),
+      onVideoState: (mode, stream) => {
+        setLiveVideoMode(mode);
+        setLiveVideoStream(stream);
+      },
+      onLiveInvoiceVerified: (inv) => {
+        setLiveVerifiedInvoice(inv);
+        setActiveInvoice(inv);
+      },
       onWorkspaceChanged: () => {
         void refreshWorkspace();
       },
@@ -547,9 +569,29 @@ export function App() {
     void handleAskText(question);
   };
 
+  const handleSyncInbox = async () => {
+    if (syncingInbox) return;
+    setSyncingInbox(true);
+    setErrorToast(null);
+    try {
+      const res = await syncGmailInbox('auto');
+      setStatusToast(
+        `Inbox synced: ${res.summary.bankAlertsParsed} bank alerts matched, ${res.summary.attachmentsImported} supplier bills imported.`,
+      );
+      window.setTimeout(() => setStatusToast(null), 5000);
+      await refreshWorkspace();
+    } catch (err) {
+      setErrorToast(err instanceof Error ? err.message : 'Inbox sync failed.');
+    } finally {
+      setSyncingInbox(false);
+    }
+  };
+
   const handleOpenQueueItem = (item: ReviewQueueItem) => {
     if (item.kind === 'bill') {
       handleOpenInvoice(item.targetId);
+    } else if (item.kind === 'bank_alert') {
+      navigateWithBack('receivables');
     } else if (item.kind === 'receivable') {
       navigateWithBack('receivables');
     } else {
@@ -756,6 +798,9 @@ export function App() {
           {activeSection === 'dashboard' && (
             <DashboardInsightsView
               summary={summary}
+              gmailStatus={gmailStatus}
+              onSyncInbox={handleSyncInbox}
+              syncingInbox={syncingInbox}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
               onAskMunim={handleAskFromAnyView}
               onOpenInvoice={handleOpenInvoice}
@@ -774,6 +819,7 @@ export function App() {
               submittingDecision={submittingDecision}
               onUploadFiles={handleUploadFiles}
               onImportCsv={handleImportCsv}
+              onOpenFolderScan={() => setFolderModalOpen(true)}
               onRunSample={handleRunSample}
               onRunBatchSamples={handleRunBatchSamples}
               onDecision={handleDecision}
@@ -789,6 +835,7 @@ export function App() {
           {activeSection === 'receivables' && (
             <ReceivablesView
               summary={summary}
+              bankAlerts={gmailStatus?.alerts ?? []}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
               onAskMunim={handleAskFromAnyView}
               onSummaryUpdated={(s) => setSummary(s)}
@@ -827,6 +874,8 @@ export function App() {
               profile={profile}
               members={members}
               rules={rules}
+              gmailStatus={gmailStatus}
+              onGmailStatusChanged={(next) => setGmailStatus(next)}
               onProfileSaved={(nextProfile, nextSummary) => {
                 setProfile(nextProfile);
                 setVoiceId(nextProfile.defaultVoiceId || 'en-in-advisor-3');
@@ -834,6 +883,7 @@ export function App() {
                 void refreshWorkspace();
               }}
               onMembersChanged={(nextMembers) => setMembers(nextMembers)}
+              onWorkspaceRefresh={() => void refreshWorkspace()}
               onResetDemo={handleResetDemo}
               resetting={resetting}
               onLogout={handleLogout}
@@ -900,6 +950,61 @@ export function App() {
           onSelectChat={(id) => void handleSelectChat(id)}
           onOpenSection={(sec) => navigateWithBack(sec)}
         />
+
+        <FolderGapFillerModal
+          open={folderModalOpen}
+          onClose={() => setFolderModalOpen(false)}
+          onCompleted={(res: BatchScanResponse) => {
+            setSummary(res.summary);
+            setStatusToast(
+              `Folder scanned: ${res.importedCount} financial imported, ${res.ignoredNonFinancialCount} non-financial skipped (0 tokens).`,
+            );
+            window.setTimeout(() => setStatusToast(null), 5000);
+            void refreshWorkspace();
+          }}
+        />
+
+        {(voiceStatus === 'connecting' || voiceStatus === 'listening' || voiceStatus === 'speaking') && (
+          <GeminiLiveOverlay
+            voiceLabel={VOICE_OPTIONS.find((v) => v.id === voiceId)?.shortLabel ?? 'Kabir'}
+            voiceStatus={voiceStatus}
+            voiceDetail={voiceDetail}
+            audioLevel={audioLevel}
+            videoMode={liveVideoMode}
+            videoStream={liveVideoStream}
+            liveVerifiedInvoice={liveVerifiedInvoice}
+            recentMessages={chatMessages}
+            onStartCamera={async () => {
+              await voiceCtrlRef.current?.startCamera();
+            }}
+            onFlipCamera={async () => {
+              await voiceCtrlRef.current?.flipCamera();
+            }}
+            onStartScreenShare={async () => {
+              await voiceCtrlRef.current?.startScreenShare();
+            }}
+            onStopVideo={() => {
+              voiceCtrlRef.current?.stopVideo();
+            }}
+            onToggleMute={(m) => {
+              voiceCtrlRef.current?.setMuted(m);
+            }}
+            onCheckFrameNow={async () => {
+              await voiceCtrlRef.current?.triggerManualFrameVerify();
+            }}
+            onDecision={async (invId, decision) => {
+              const res = await submitDecision(invId, decision);
+              setLiveVerifiedInvoice(res.invoice);
+              setActiveInvoice(res.invoice);
+              await refreshWorkspace();
+            }}
+            onDismissVerifiedCard={() => setLiveVerifiedInvoice(null)}
+            onEndCall={async () => {
+              setLiveVerifiedInvoice(null);
+              await handleStopVoice();
+            }}
+          />
+        )}
       </main>
     </div>
   );
