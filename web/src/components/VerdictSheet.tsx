@@ -153,27 +153,27 @@ export function VerdictSheet({ invoice }: VerdictSheetProps) {
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-[#E5E2DA] text-[#5C5A54]">
-                  <th className="px-3 py-2 font-medium">Item</th>
-                  <th className="px-3 py-2 font-medium">HSN</th>
-                  <th className="px-3 py-2 text-right font-medium">Qty</th>
-                  <th className="px-3 py-2 text-right font-medium">Rate</th>
-                  <th className="px-3 py-2 text-right font-medium">Taxable</th>
+                  <th className="px-2 py-2 font-medium sm:px-3">Item</th>
+                  <th className="hidden px-3 py-2 font-medium sm:table-cell">HSN</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-3">Qty</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-3">Rate</th>
+                  <th className="px-2 py-2 text-right font-medium sm:px-3">Taxable</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#EEECE6]">
                 {invoice.extracted.lineItems.map((line, i) => (
                   <tr key={`${line.description}_${i}`}>
-                    <td className="px-3 py-2 font-medium text-[#141413]">{line.description}</td>
-                    <td className="font-mono-tabular px-3 py-2 text-[#5C5A54]">
+                    <td className="px-2 py-2 font-medium text-[#141413] sm:px-3">{line.description}</td>
+                    <td className="font-mono-tabular hidden px-3 py-2 text-[#5C5A54] sm:table-cell">
                       {line.hsnSac || '—'}
                     </td>
-                    <td className="font-mono-tabular px-3 py-2 text-right text-[#141413]">
+                    <td className="font-mono-tabular whitespace-nowrap px-2 py-2 text-right text-[#141413] sm:px-3">
                       {line.qty || '—'}
                     </td>
-                    <td className="font-mono-tabular px-3 py-2 text-right text-[#141413]">
+                    <td className="font-mono-tabular whitespace-nowrap px-2 py-2 text-right text-[#141413] sm:px-3">
                       {line.rate || '—'}
                     </td>
-                    <td className="font-mono-tabular px-3 py-2 text-right font-medium text-[#141413]">
+                    <td className="font-mono-tabular whitespace-nowrap px-2 py-2 text-right font-medium text-[#141413] sm:px-3">
                       {line.taxableValue || '—'}
                     </td>
                   </tr>
