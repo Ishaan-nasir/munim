@@ -46,6 +46,7 @@ import {
   buildDemoBaselineInvoices,
   MemoryFileInvoiceStore,
 } from '../src/store/memory-file-store.js';
+import { detectCsvRegisterKind, parseCsvRows } from '../src/advisor/bulk-import.js';
 import type { ExtractedInvoice, TriageResult } from '../src/schemas/invoice.js';
 
 const VALID_DELHI_GSTIN = `07AABCS1429B1Z${computeGstinCheckDigit('07AABCS1429B1Z')}`;
@@ -516,5 +517,17 @@ describe('End-to-end verdict, numeralGuard & deterministic fallback explanation'
     const match = await store.findDuplicate('demo-smb-01', primaryKey, fallbackKey);
     expect(match).not.toBeNull();
     expect(match?.existingInvoiceId).toBe('inv_seed_demo-smb-01_balaji_0418');
+  });
+
+  it('parses RFC-4180 quoted CSV registers and detects payables, receivables, and gst filings headers', () => {
+    const csv = '\uFEFF"Supplier Name",GSTIN,Invoice No,Date,"Grand Total"\n"Om Cables, Pvt Ltd",07AABCS1429B1ZW,INV-90,18-12-2026,"₹11,800.00"';
+    const rows = parseCsvRows(csv);
+    expect(rows.length).toBe(2);
+    expect(rows[1]![0]).toBe('Om Cables, Pvt Ltd');
+    expect(rows[1]![4]).toBe('₹11,800.00');
+
+    expect(detectCsvRegisterKind(rows[0]!)).toBe('payables');
+    expect(detectCsvRegisterKind(['Customer Name', 'Invoice No', 'Due Date', 'Receivable Amount'])).toBe('receivables');
+    expect(detectCsvRegisterKind(['Return Type', 'Period', 'ARN', 'Output Tax', 'Status'])).toBe('gst_filings');
   });
 });

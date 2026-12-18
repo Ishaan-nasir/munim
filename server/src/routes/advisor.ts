@@ -22,6 +22,7 @@ import { getStore } from '../store/index.js';
 import {
   addWorkspaceBrainFact,
   appendChatExchange,
+  appendVoiceTranscript,
   createWorkspaceChat,
   getWorkspaceChat,
   getWorkspaceItcDecisions,
@@ -43,6 +44,25 @@ const askRequestSchema = z.object({
 
 const createChatSchema = z.object({
   title: z.string().trim().min(1).max(80).optional(),
+});
+
+const voiceTranscriptSchema = z.object({
+  chatId: z.string().trim().max(80).optional(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        text: z.string().trim().min(1).max(4000),
+        ts: z.string().max(64).optional(),
+        toolUsed: z.string().max(80).optional(),
+        citations: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
+        figures: z.array(z.object({ label: z.string().max(120), value: z.string().max(120) })).max(10).optional(),
+        askNext: z.array(z.string().max(200)).max(6).optional(),
+        reminderDraft: z.record(z.string(), z.unknown()).optional(),
+      }),
+    )
+    .min(1)
+    .max(40),
 });
 
 const itcDecisionSchema = z.object({
@@ -67,7 +87,7 @@ const brainFactSchema = z.object({
 /**
  * Loads all workspace persistence branches in parallel.
  */
-async function loadWorkspaceBundle(workspaceId: string) {
+export async function loadWorkspaceBundle(workspaceId: string) {
   const [listed, receivables, filings, brainFacts, itcDecisions, chats] = await Promise.all([
     getStore().listInvoices(workspaceId, 50),
     listWorkspaceReceivables(workspaceId),
@@ -127,6 +147,9 @@ export function buildAdvisorRouter(): Router {
     logCall('POST /api/advisor/ask', { workspaceId, questionLen: parsed.data.question.length });
     try {
       const b = await loadWorkspaceBundle(workspaceId);
+      const activeChat = parsed.data.chatId
+        ? b.chats.find((c) => c.id === parsed.data.chatId)
+        : undefined;
       const result = await askWorkspaceAdvisor({
         question: parsed.data.question,
         workspaceId,
@@ -136,6 +159,7 @@ export function buildAdvisorRouter(): Router {
         brainFacts: b.brainFacts,
         itcDecisions: b.itcDecisions,
         pastChats: b.chats,
+        conversationHistory: activeChat?.messages,
         ...(parsed.data.activeInvoiceId ? { activeInvoiceId: parsed.data.activeInvoiceId } : {}),
       });
       const savedChat = await appendChatExchange({
@@ -380,6 +404,38 @@ export function buildAdvisorRouter(): Router {
       return;
     }
     res.json({ chat });
+  });
+
+  router.post('/chats/voice-transcript', writeLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const parsed = voiceTranscriptSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_VOICE_TRANSCRIPT',
+          message: 'Provide at least 1 spoken user/assistant message to save.',
+        },
+      });
+      return;
+    }
+    logCall('POST /api/advisor/chats/voice-transcript', {
+      workspaceId,
+      chatId: parsed.data.chatId ?? null,
+      turns: parsed.data.messages.length,
+    });
+    try {
+      const chat = await appendVoiceTranscript({
+        workspaceId,
+        ...(parsed.data.chatId ? { chatId: parsed.data.chatId } : {}),
+        messages: parsed.data.messages,
+      });
+      res.json({ chat });
+    } catch (err) {
+      logError('advisor.voice_transcript_save_failed', err, { workspaceId });
+      res.status(500).json({
+        error: { code: 'VOICE_TRANSCRIPT_SAVE_FAILED', message: 'Could not save voice transcript.' },
+      });
+    }
   });
 
   router.post('/brain', writeLimiter, async (req: Request, res: Response) => {

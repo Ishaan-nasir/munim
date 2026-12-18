@@ -278,4 +278,135 @@ describe('Munim HTTP Security & State Machine', () => {
       await srv.close();
     }
   });
+
+  it('persists live voice transcripts to chats and allows seamless text continuation', async () => {
+    await store.seedDemoBaseline('demo-smb-01', true);
+    const srv = await startTestServer();
+    try {
+      const saveRes = await fetch(`${srv.baseUrl}/api/advisor/chats/voice-transcript`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [
+            { role: 'user', text: 'Sharma Hardware ka kitna payment overdue hai?' },
+            {
+              role: 'assistant',
+              text: 'Sharma Hardware ka ₹68,500 invoice SAL/26-27/088 18 din se overdue hai.',
+              toolUsed: 'get_unpaid_receivables',
+            },
+          ],
+        }),
+      });
+      expect(saveRes.status).toBe(200);
+      const saved = (await saveRes.json()) as {
+        chat: { id: string; title: string; messages: Array<{ role: string; text: string }> };
+      };
+      expect(saved.chat.id).toMatch(/^chat_/);
+      expect(saved.chat.title).toContain('Voice:');
+      expect(saved.chat.messages.length).toBe(2);
+
+      // Continue the exact same voice chat via text /api/advisor/ask
+      const followRes = await fetch(`${srv.baseUrl}/api/advisor/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId: saved.chat.id,
+          question: 'Draft a firm reminder for Sharma Hardware',
+        }),
+      });
+      expect(followRes.status).toBe(200);
+      const followJson = (await followRes.json()) as {
+        chatId: string;
+        reminderDraft?: { partyName: string; tone: string };
+      };
+      expect(followJson.chatId).toBe(saved.chat.id);
+      expect(followJson.reminderDraft?.partyName).toContain('Sharma Hardware');
+      expect(followJson.reminderDraft?.tone).toBe('firm');
+
+      const detailRes = await fetch(`${srv.baseUrl}/api/advisor/chats/${saved.chat.id}`);
+      const detail = (await detailRes.json()) as {
+        chat: { messages: Array<{ role: string; text: string }> };
+      };
+      expect(detail.chat.messages.length).toBe(4);
+      expect(detail.chat.messages[0]!.text).toContain('Sharma Hardware');
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('imports bulk CSV registers (Payables, Receivables, GST Filings) deterministically with BigInt checks', async () => {
+    await store.seedDemoBaseline('demo-smb-01', true);
+    const srv = await startTestServer();
+    try {
+      // 1. Payables CSV (1 clean Delhi bill + 1 bad GSTIN bill)
+      const payablesCsv = [
+        'Supplier Name,Supplier GSTIN,Invoice No,Invoice Date,Place of Supply,GST Rate,CGST,SGST,Subtotal,Grand Total',
+        'Shree Balaji Traders,07AABCS1429B1ZW,INV-2026-0991,2026-12-16,Delhi (07),18%,900,900,10000,11800',
+        'Fraud Co,07AABCS1429B1Z3,INV-2026-0992,2026-12-16,Delhi (07),18%,900,900,10000,11800',
+      ].join('\n');
+
+      const payRes = await fetch(`${srv.baseUrl}/api/ingest/csv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csvText: payablesCsv }),
+      });
+      expect(payRes.status).toBe(201);
+      const payJson = (await payRes.json()) as {
+        kind: string;
+        importedCount: number;
+        flaggedCount: number;
+      };
+      expect(payJson.kind).toBe('payables');
+      expect(payJson.importedCount).toBe(2);
+      expect(payJson.flaggedCount).toBe(1);
+
+      // 2. Receivables CSV (customer carry-over)
+      const recCsv = [
+        'Customer Name,Invoice No,Invoice Date,Due Date,Amount,Status,Email',
+        'Bharat Paints & Pipes,SAL/26-27/120,2026-11-15,2026-12-01,"₹45,000",OVERDUE,accounts@bharatpaints.in',
+      ].join('\n');
+      const recRes = await fetch(`${srv.baseUrl}/api/ingest/csv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csvText: recCsv }),
+      });
+      expect(recRes.status).toBe(201);
+      const recJson = (await recRes.json()) as {
+        kind: string;
+        importedCount: number;
+        summary: { receivablesSummary: { items: Array<{ partyName: string; amountFormatted: string }> } };
+      };
+      expect(recJson.kind).toBe('receivables');
+      expect(recJson.importedCount).toBe(1);
+      expect(
+        recJson.summary.receivablesSummary.items.some(
+          (i) => i.partyName === 'Bharat Paints & Pipes' && i.amountFormatted === '₹45,000',
+        ),
+      ).toBe(true);
+
+      // 3. GST Filings CSV
+      const gstCsv = [
+        'Return Type,Period Label,Period Code,Due Date,Status,Output Tax,ARN',
+        'GSTR-3B,Dec 2026,122026,2027-01-20,FILED,"₹1,24,000",AA071226999111K',
+      ].join('\n');
+      const gstRes = await fetch(`${srv.baseUrl}/api/ingest/csv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ csvText: gstCsv }),
+      });
+      expect(gstRes.status).toBe(201);
+      const gstJson = (await gstRes.json()) as {
+        kind: string;
+        importedCount: number;
+        summary: { gstFilingsSummary: { filings: Array<{ returnType: string; arn?: string }> } };
+      };
+      expect(gstJson.kind).toBe('gst_filings');
+      expect(gstJson.importedCount).toBe(1);
+      expect(
+        gstJson.summary.gstFilingsSummary.filings.some((f) => f.arn === 'AA071226999111K'),
+      ).toBe(true);
+    } finally {
+      await srv.close();
+    }
+  });
 });

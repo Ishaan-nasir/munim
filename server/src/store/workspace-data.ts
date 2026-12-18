@@ -907,3 +907,169 @@ export async function toggleWorkspaceChatStar(
   );
   return updated;
 }
+
+/**
+ * Persists a completed or paused Gemini Live voice transcript into a chat session
+ * so the owner can read every spoken turn in the chat thread and continue in text.
+ */
+export async function appendVoiceTranscript(input: {
+  workspaceId: string;
+  chatId?: string;
+  messages: Array<{
+    role: 'user' | 'assistant';
+    text: string;
+    ts?: string;
+    toolUsed?: string;
+    citations?: Array<Record<string, unknown>>;
+    figures?: Array<{ label: string; value: string }>;
+    askNext?: string[];
+    reminderDraft?: Record<string, unknown>;
+  }>;
+}): Promise<ChatSessionRecord> {
+  const { workspaceId, chatId } = input;
+  const cleaned = input.messages
+    .map((m) => ({ ...m, text: m.text.trim() }))
+    .filter((m) => m.text.length > 0);
+  if (cleaned.length === 0) {
+    throw new Error('Cannot save empty voice transcript.');
+  }
+
+  let existing = chatId ? await getWorkspaceChat(workspaceId, chatId) : null;
+  const firstUserText = cleaned.find((m) => m.role === 'user')?.text ?? cleaned[0]!.text;
+  const fallbackTitle = `Voice: ${firstUserText.slice(0, 42)}${firstUserText.length > 42 ? '…' : ''}`;
+
+  if (!existing) {
+    existing = await createWorkspaceChat(workspaceId, fallbackTitle);
+  }
+
+  const nowBase = Date.now();
+  const appended: StoredChatMessage[] = cleaned.map((m, idx) => ({
+    id: `msg_${randomUUID().slice(0, 8)}`,
+    role: m.role,
+    text: m.text,
+    ts: m.ts || new Date(nowBase + idx).toISOString(),
+    ...(m.toolUsed ? { toolUsed: m.toolUsed } : {}),
+    ...(m.citations?.length ? { citations: m.citations } : {}),
+    ...(m.figures?.length ? { figures: m.figures } : {}),
+    ...(m.askNext?.length ? { askNext: m.askNext } : {}),
+    ...(m.reminderDraft ? { reminderDraft: m.reminderDraft } : {}),
+  }));
+
+  const nextMessages = [...existing.messages, ...appended].slice(-40);
+  const nextTitle =
+    existing.messages.length === 0 || existing.title === 'New conversation'
+      ? fallbackTitle
+      : existing.title;
+  const lastAssistant = [...appended].reverse().find((m) => m.role === 'assistant')?.text ?? '';
+  const summaryNote = `${firstUserText.slice(0, 120)}${lastAssistant ? ` -> ${lastAssistant.slice(0, 160)}` : ''}`;
+
+  const updated: ChatSessionRecord = {
+    ...existing,
+    title: nextTitle,
+    summaryNote,
+    messages: nextMessages,
+    updatedAt: appended[appended.length - 1]!.ts,
+  };
+
+  const fs = tryGetFirestore();
+  if (!fs) {
+    const list = memChats.get(workspaceId) ?? [];
+    memChats.set(
+      workspaceId,
+      list.some((c) => c.id === updated.id)
+        ? list.map((c) => (c.id === updated.id ? updated : c))
+        : [updated, ...list],
+    );
+    return updated;
+  }
+
+  await withTimeout(
+    fs.collection('workspaces').doc(workspaceId).collection('chats').doc(updated.id).set(updated),
+    TIMEOUTS_MS.firestoreOp,
+    'workspaceData.appendVoiceTranscript',
+  );
+  return updated;
+}
+
+/**
+ * Inserts or updates a customer sales receivable record in Firestore or memory fallback.
+ */
+export async function upsertWorkspaceReceivable(
+  workspaceId: string,
+  input: Omit<ReceivableRecord, 'id' | 'workspaceId'> & { id?: string },
+): Promise<ReceivableRecord> {
+  await seedIfMissingOrReset(workspaceId, false);
+  const existingList = await listWorkspaceReceivables(workspaceId);
+  const normInv = input.invoiceNumber.trim().toUpperCase();
+  const normParty = input.partyName.trim().toLowerCase();
+  const matched = existingList.find(
+    (r) =>
+      (input.id && r.id === input.id) ||
+      (r.invoiceNumber.trim().toUpperCase() === normInv && r.partyName.trim().toLowerCase() === normParty),
+  );
+
+  const record: ReceivableRecord = {
+    ...input,
+    id: matched?.id || input.id || `rec_${randomUUID().slice(0, 8)}`,
+    workspaceId,
+  };
+
+  const fs = tryGetFirestore();
+  if (!fs) {
+    const cur = memReceivables.get(workspaceId) ?? [];
+    const next = cur.some((r) => r.id === record.id)
+      ? cur.map((r) => (r.id === record.id ? record : r))
+      : [record, ...cur];
+    memReceivables.set(workspaceId, next);
+    return record;
+  }
+
+  await withTimeout(
+    fs.collection('workspaces').doc(workspaceId).collection('receivables').doc(record.id).set(record),
+    TIMEOUTS_MS.firestoreOp,
+    'workspaceData.upsertReceivable',
+  );
+  return record;
+}
+
+/**
+ * Inserts or updates a GST return filing status record (GSTR-1 / GSTR-3B) in Firestore or memory fallback.
+ */
+export async function upsertWorkspaceGstFiling(
+  workspaceId: string,
+  input: Omit<GstFilingRecord, 'id' | 'workspaceId'> & { id?: string },
+): Promise<GstFilingRecord> {
+  await seedIfMissingOrReset(workspaceId, false);
+  const existingList = await listWorkspaceGstFilings(workspaceId);
+  const normPeriod = input.periodCode.trim();
+  const normLabel = input.periodLabel.trim().toLowerCase();
+  const matched = existingList.find(
+    (f) =>
+      (input.id && f.id === input.id) ||
+      (f.returnType === input.returnType &&
+        (f.periodCode.trim() === normPeriod || f.periodLabel.trim().toLowerCase() === normLabel)),
+  );
+
+  const record: GstFilingRecord = {
+    ...input,
+    id: matched?.id || input.id || `gst_${randomUUID().slice(0, 8)}`,
+    workspaceId,
+  };
+
+  const fs = tryGetFirestore();
+  if (!fs) {
+    const cur = memFilings.get(workspaceId) ?? [];
+    const next = cur.some((f) => f.id === record.id)
+      ? cur.map((f) => (f.id === record.id ? record : f))
+      : [record, ...cur];
+    memFilings.set(workspaceId, next);
+    return record;
+  }
+
+  await withTimeout(
+    fs.collection('workspaces').doc(workspaceId).collection('gst_filings').doc(record.id).set(record),
+    TIMEOUTS_MS.firestoreOp,
+    'workspaceData.upsertGstFiling',
+  );
+  return record;
+}

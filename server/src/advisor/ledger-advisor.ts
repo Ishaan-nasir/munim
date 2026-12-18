@@ -25,6 +25,7 @@ import {
   type GstFilingRecord,
   type ItcDecision,
   type ReceivableRecord,
+  type StoredChatMessage,
 } from '../store/workspace-data.js';
 import {
   computeReceivableStatutoryMetrics,
@@ -716,6 +717,7 @@ export async function askWorkspaceAdvisor(input: {
   brainFacts?: readonly BrainFact[];
   itcDecisions?: Record<string, ItcDecision>;
   pastChats?: readonly ChatSessionRecord[];
+  conversationHistory?: readonly StoredChatMessage[];
   activeInvoiceId?: string;
 }): Promise<AdvisorAnswer> {
   const question = input.question.trim();
@@ -930,7 +932,12 @@ export async function askWorkspaceAdvisor(input: {
   );
   const chosenModel = useDeepReasoning ? models.reasoning : models.fast;
 
+  const recentConversation = (input.conversationHistory ?? [])
+    .slice(-8)
+    .map((m) => ({ role: m.role, text: m.text.slice(0, 260) }));
+
   const contextPayload = {
+    recentConversation,
     treeTraversal: {
       mode: tree.mode,
       totalNodes: tree.totalNodes,
@@ -991,6 +998,7 @@ export async function askWorkspaceAdvisor(input: {
     JSON.stringify(filings),
     JSON.stringify(effectiveBrainFacts),
     JSON.stringify(pastChats.map((c) => ({ title: c.title, summaryNote: c.summaryNote }))),
+    JSON.stringify(recentConversation),
     ...nonVoid.map((inv) => JSON.stringify(inv)),
   ];
 
@@ -1003,6 +1011,7 @@ export async function askWorkspaceAdvisor(input: {
         system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot grounded in the workspace ledger tree (Payables, Receivables, GST Filings, Company Memory, Past Chats).
 RULES:
 - Match the owner's language warmly and naturally (conversational Hinglish when Hindi/Hinglish words are used, clear Indian English otherwise).
+- Use \`recentConversation\` seamlessly so follow-ups from voice or prior chat turns stay continuous.
 - Quote ONLY exact numbers, dates, ARN codes, GSTINs, and invoice numbers present in the JSON below. Never compute new math.
 - If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for 1-tap review & send (never say it was sent automatically).
 - Keep answers crisp (2-4 human sentences, no markdown noise).`,

@@ -47,6 +47,22 @@ export interface LiveVoiceCallbacks {
   onLevel: (level: number) => void;
   onReminderDraft?: (draft: PaymentReminderDraft) => void;
   onWorkspaceChanged?: () => void;
+  onSessionEnd?: (turns: VoiceTranscriptEntry[]) => void;
+}
+
+/**
+ * Merges streaming Live API transcript fragments (whether delta chunks or cumulative strings)
+ * cleanly without duplicating prefix text or mashing words together.
+ */
+export function mergeTranscriptChunk(prev: string, chunk: string): string {
+  const a = prev.trim();
+  const b = chunk.trim();
+  if (!b) return a;
+  if (!a) return b;
+  if (b.startsWith(a)) return b;
+  if (a.startsWith(b)) return a;
+  if (/^[,.;:!?'"’”)]/.test(b)) return `${a}${b}`;
+  return `${a} ${b}`;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -96,10 +112,17 @@ export class MunimVoiceController {
   private activeSources = new Set<AudioBufferSourceNode>();
   private fallbackAudioEl: HTMLAudioElement | null = null;
   private activeInvoiceId: string | null = null;
+  private activeChatId: string | null = null;
   private voiceId = 'en-in-advisor-3';
   private callbacks: LiveVoiceCallbacks;
   private closed = true;
   private idleTimer: number | null = null;
+  private activeUserTurn: VoiceTranscriptEntry | null = null;
+  private activeModelTurn: VoiceTranscriptEntry | null = null;
+  private sessionTurns: VoiceTranscriptEntry[] = [];
+  private turnSeq = 0;
+  private lastToolUsed: string | undefined = undefined;
+  private lastTurnReminderDraft: PaymentReminderDraft | undefined = undefined;
 
   constructor(callbacks: LiveVoiceCallbacks) {
     this.callbacks = callbacks;
@@ -107,6 +130,10 @@ export class MunimVoiceController {
 
   public setActiveInvoice(invoiceId: string | null, _meta?: unknown): void {
     this.activeInvoiceId = invoiceId;
+  }
+
+  public setActiveChatId(chatId: string | null): void {
+    this.activeChatId = chatId;
   }
 
   public start(invoiceId?: string | null): Promise<void> {
@@ -138,6 +165,27 @@ export class MunimVoiceController {
         void this.stop();
       }
     }, 90_000);
+  }
+
+  private finalizeUserTurn(): void {
+    if (this.activeUserTurn && this.activeUserTurn.text.trim()) {
+      this.sessionTurns.push({ ...this.activeUserTurn });
+    }
+    this.activeUserTurn = null;
+  }
+
+  private finalizeModelTurn(): void {
+    if (this.activeModelTurn && this.activeModelTurn.text.trim()) {
+      this.sessionTurns.push({ ...this.activeModelTurn });
+    }
+    this.activeModelTurn = null;
+    this.lastToolUsed = undefined;
+    this.lastTurnReminderDraft = undefined;
+  }
+
+  private finalizeOpenTurns(): void {
+    this.finalizeUserTurn();
+    this.finalizeModelTurn();
   }
 
   private clearAudioQueue(): void {
@@ -254,6 +302,7 @@ export class MunimVoiceController {
           ? args.invoiceId.trim()
           : this.activeInvoiceId;
 
+      this.lastToolUsed = name;
       this.callbacks.onEntry({
         id: `tool_${Date.now()}_${Math.random()}`,
         role: 'tool',
@@ -330,6 +379,7 @@ export class MunimVoiceController {
             summary.receivablesSummary.items[0];
           if (targetRec && targetRec.status !== 'PAID') {
             const { draft } = await draftPaymentReminder(targetRec.id, tone);
+            this.lastTurnReminderDraft = draft;
             this.callbacks.onReminderDraft?.(draft);
             result = {
               readyForOwnerConfirmation: true,
@@ -348,6 +398,7 @@ export class MunimVoiceController {
             ...(targetId ? { activeInvoiceId: targetId } : {}),
           });
           if (ans.reminderDraft) {
+            this.lastTurnReminderDraft = ans.reminderDraft;
             this.callbacks.onReminderDraft?.(ans.reminderDraft);
           }
           result = ans as unknown as Record<string, unknown>;
@@ -375,11 +426,18 @@ export class MunimVoiceController {
       return;
     }
 
+    this.sessionTurns = [];
+    this.activeUserTurn = null;
+    this.activeModelTurn = null;
+    this.lastToolUsed = undefined;
+    this.lastTurnReminderDraft = undefined;
+
     this.callbacks.onStatus('connecting', 'Connecting voice');
     try {
       const tokenPayload = await mintVoiceSession(
         this.activeInvoiceId ?? undefined,
         this.voiceId,
+        this.activeChatId ?? undefined,
       );
       this.closed = false;
 
@@ -403,6 +461,7 @@ export class MunimVoiceController {
             const content = msg.serverContent;
             if (content?.interrupted) {
               this.clearAudioQueue();
+              this.finalizeOpenTurns();
             }
             if (content?.modelTurn?.parts) {
               for (const part of content.modelTurn.parts) {
@@ -413,26 +472,53 @@ export class MunimVoiceController {
               }
             }
             if (content?.inputTranscription?.text) {
-              const txt = content.inputTranscription.text.trim();
-              if (txt) {
-                this.callbacks.onEntry({
-                  id: `u_${Date.now()}_${Math.random()}`,
-                  role: 'owner',
-                  text: txt,
-                  ts: new Date().toISOString(),
-                });
+              const rawChunk = content.inputTranscription.text;
+              if (rawChunk.trim()) {
+                this.finalizeModelTurn();
+                if (!this.activeUserTurn) {
+                  this.turnSeq += 1;
+                  this.activeUserTurn = {
+                    id: `voice_u_${Date.now()}_${this.turnSeq}`,
+                    role: 'owner',
+                    text: rawChunk.trim(),
+                    ts: new Date().toISOString(),
+                  };
+                } else {
+                  this.activeUserTurn = {
+                    ...this.activeUserTurn,
+                    text: mergeTranscriptChunk(this.activeUserTurn.text, rawChunk),
+                  };
+                }
+                this.callbacks.onEntry({ ...this.activeUserTurn });
               }
             }
             if (content?.outputTranscription?.text) {
-              const txt = content.outputTranscription.text.trim();
-              if (txt) {
-                this.callbacks.onEntry({
-                  id: `m_${Date.now()}_${Math.random()}`,
-                  role: 'munim',
-                  text: txt,
-                  ts: new Date().toISOString(),
-                });
+              const rawChunk = content.outputTranscription.text;
+              if (rawChunk.trim()) {
+                this.finalizeUserTurn();
+                if (!this.activeModelTurn) {
+                  this.turnSeq += 1;
+                  this.activeModelTurn = {
+                    id: `voice_m_${Date.now()}_${this.turnSeq}`,
+                    role: 'munim',
+                    text: rawChunk.trim(),
+                    ts: new Date().toISOString(),
+                    ...(this.lastToolUsed ? { toolUsed: this.lastToolUsed } : {}),
+                    ...(this.lastTurnReminderDraft ? { reminderDraft: this.lastTurnReminderDraft } : {}),
+                  };
+                } else {
+                  this.activeModelTurn = {
+                    ...this.activeModelTurn,
+                    text: mergeTranscriptChunk(this.activeModelTurn.text, rawChunk),
+                    ...(this.lastToolUsed ? { toolUsed: this.lastToolUsed } : {}),
+                    ...(this.lastTurnReminderDraft ? { reminderDraft: this.lastTurnReminderDraft } : {}),
+                  };
+                }
+                this.callbacks.onEntry({ ...this.activeModelTurn });
               }
+            }
+            if (content?.turnComplete) {
+              this.finalizeOpenTurns();
             }
             if (msg.toolCall?.functionCalls) {
               void this.handleToolCalls(msg.toolCall.functionCalls);
@@ -512,6 +598,12 @@ export class MunimVoiceController {
 
   public async stop(_notify = true): Promise<void> {
     this.closed = true;
+    this.finalizeOpenTurns();
+    const completedTurns = [...this.sessionTurns];
+    this.sessionTurns = [];
+    this.lastToolUsed = undefined;
+    this.lastTurnReminderDraft = undefined;
+
     if (this.idleTimer !== null) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = null;
@@ -526,5 +618,8 @@ export class MunimVoiceController {
     }
     await this.stopAudioOnly();
     this.callbacks.onStatus('idle');
+    if (completedTurns.length > 0) {
+      this.callbacks.onSessionEnd?.(completedTurns);
+    }
   }
 }

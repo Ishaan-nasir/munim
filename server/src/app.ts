@@ -18,6 +18,7 @@ import {
   requireClientHeaderOnBrowserPost,
 } from './middleware/security.js';
 import { buildAdvisorRouter } from './routes/advisor.js';
+import { buildIngestRouter } from './routes/ingest.js';
 import { buildInvoicesRouter } from './routes/invoices.js';
 import { buildSamplesRouter } from './routes/samples.js';
 import { buildVoiceRouter } from './routes/voice.js';
@@ -50,6 +51,7 @@ export function createApp() {
   });
 
   app.use('/api/invoices', buildInvoicesRouter());
+  app.use('/api/ingest', buildIngestRouter());
   app.use('/api/voice', buildVoiceRouter());
   app.use('/api/samples', buildSamplesRouter());
   app.use('/api/advisor', buildAdvisorRouter());

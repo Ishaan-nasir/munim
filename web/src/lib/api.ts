@@ -497,6 +497,85 @@ export async function toggleStarChat(chatId: string): Promise<{ chat: ChatSessio
   return parseJsonOrThrow<{ chat: ChatSessionDetail }>(res);
 }
 
+export async function saveVoiceTranscript(input: {
+  chatId?: string;
+  messages: Array<{
+    role: 'user' | 'assistant';
+    text: string;
+    ts?: string;
+    toolUsed?: string;
+    citations?: AdvisorCitation[];
+    figures?: Array<{ label: string; value: string }>;
+    askNext?: string[];
+    reminderDraft?: PaymentReminderDraft;
+  }>;
+}): Promise<{ chat: ChatSessionDetail }> {
+  const res = await fetch('/api/advisor/chats/voice-transcript', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow<{ chat: ChatSessionDetail }>(res);
+}
+
+export async function ingestDocument(input: {
+  file: File;
+  hint?: 'auto' | 'supplier_bill' | 'sales_invoice' | 'gst_return' | 'business_document';
+}): Promise<{
+  routedTo: 'payables' | 'receivables' | 'gst_filings' | 'company_brain';
+  modelUsed: string;
+  invoice?: InvoiceRecord;
+  receivable?: ReceivableRecord;
+  filing?: GstFilingRecord;
+  fact?: BrainFact;
+  summary?: WorkspaceSummary;
+}> {
+  const form = new FormData();
+  form.append('file', input.file);
+  if (input.hint) form.append('hint', input.hint);
+  const res = await fetch('/api/ingest/document', {
+    method: 'POST',
+    headers: baseHeaders(false),
+    body: form,
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function importRegisterCsv(input: {
+  csvText?: string;
+  file?: File;
+  kind?: 'auto' | 'payables' | 'receivables' | 'gst_filings';
+}): Promise<{
+  ok: boolean;
+  kind: 'payables' | 'receivables' | 'gst_filings';
+  importedCount: number;
+  flaggedCount: number;
+  skippedCount: number;
+  errors: string[];
+  summary: WorkspaceSummary;
+}> {
+  if (input.file) {
+    const form = new FormData();
+    form.append('file', input.file);
+    if (input.kind) form.append('kind', input.kind);
+    const res = await fetch('/api/ingest/csv', {
+      method: 'POST',
+      headers: baseHeaders(false),
+      body: form,
+    });
+    return parseJsonOrThrow(res);
+  }
+  const res = await fetch('/api/ingest/csv', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify({
+      csvText: input.csvText ?? '',
+      kind: input.kind ?? 'auto',
+    }),
+  });
+  return parseJsonOrThrow(res);
+}
+
 export async function setItcDecision(
   invoiceId: string,
   decision: 'KEEP' | 'REVERSE',
@@ -632,6 +711,7 @@ export async function fetchInvoiceVerdict(invoiceId: string): Promise<Record<str
 export async function mintVoiceSession(
   invoiceId?: string,
   voiceId?: string,
+  chatId?: string,
 ): Promise<{
   ephemeralToken: string;
   expiresAt: string;
@@ -647,6 +727,7 @@ export async function mintVoiceSession(
     body: JSON.stringify({
       ...(invoiceId ? { invoiceId } : {}),
       ...(voiceId ? { voiceId } : {}),
+      ...(chatId ? { chatId } : {}),
     }),
   });
   return parseJsonOrThrow(res);

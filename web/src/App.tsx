@@ -29,6 +29,7 @@ import {
   type InvoiceRecord,
   type PaymentReminderDraft,
   type SampleBill,
+  saveVoiceTranscript,
   seedDemoBaseline,
   type StoredChatMessage,
   submitDecision,
@@ -66,6 +67,7 @@ export function App() {
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const voiceCtrlRef = useRef<MunimVoiceController | null>(null);
+  const activeChatIdRef = useRef<string | null>(null);
 
   const refreshWorkspace = useCallback(async () => {
     try {
@@ -106,25 +108,64 @@ export function App() {
       },
       onEntry: (entry) => {
         if (entry.role === 'tool') return;
-        setChatMessages((prev) => [
-          ...prev,
-          {
-            id: entry.id,
-            role: entry.role === 'owner' ? 'user' : 'assistant',
-            text: entry.text,
-            ts: entry.ts,
-            toolUsed: entry.toolUsed,
-            citations: entry.citations,
-            figures: entry.figures,
-            askNext: entry.askNext,
-            reminderDraft: entry.reminderDraft,
-          },
-        ]);
+        const mapped: StoredChatMessage = {
+          id: entry.id,
+          role: entry.role === 'owner' ? 'user' : 'assistant',
+          text: entry.text,
+          ts: entry.ts,
+          toolUsed: entry.toolUsed,
+          citations: entry.citations,
+          figures: entry.figures,
+          askNext: entry.askNext,
+          reminderDraft: entry.reminderDraft,
+        };
+        setChatMessages((prev) => {
+          const idx = prev.findIndex((m) => m.id === mapped.id);
+          if (idx >= 0) {
+            return prev.map((m) => (m.id === mapped.id ? mapped : m));
+          }
+          return [...prev, mapped];
+        });
       },
       onLevel: (lvl) => setAudioLevel(lvl),
       onReminderDraft: (draft) => setLiveReminderDraft(draft),
       onWorkspaceChanged: () => {
         void refreshWorkspace();
+      },
+      onSessionEnd: (turns) => {
+        const spokenTurns = turns
+          .filter((t) => t.role === 'owner' || t.role === 'munim')
+          .map((t) => ({
+            role: (t.role === 'owner' ? 'user' : 'assistant') as 'user' | 'assistant',
+            text: t.text.trim(),
+            ts: t.ts,
+            ...(t.toolUsed ? { toolUsed: t.toolUsed } : {}),
+            ...(t.citations?.length ? { citations: t.citations } : {}),
+            ...(t.figures?.length ? { figures: t.figures } : {}),
+            ...(t.askNext?.length ? { askNext: t.askNext } : {}),
+            ...(t.reminderDraft ? { reminderDraft: t.reminderDraft } : {}),
+          }))
+          .filter((t) => t.text.length > 0);
+        if (spokenTurns.length === 0) return;
+
+        void (async () => {
+          try {
+            const saved = await saveVoiceTranscript({
+              ...(activeChatIdRef.current ? { chatId: activeChatIdRef.current } : {}),
+              messages: spokenTurns,
+            });
+            activeChatIdRef.current = saved.chat.id;
+            setActiveChatId(saved.chat.id);
+            setChatMessages(saved.chat.messages);
+            if (saved.chat.messages.some((m) => Boolean(m.reminderDraft))) {
+              setLiveReminderDraft(null);
+            }
+            const nextChats = await fetchChats();
+            setChats(nextChats.items);
+          } catch {
+            // Keep visible in-memory messages if persistence transiently fails
+          }
+        })();
       },
     });
     voiceCtrlRef.current = ctrl;
@@ -136,6 +177,11 @@ export function App() {
   useEffect(() => {
     voiceCtrlRef.current?.setActiveInvoice(activeInvoice?.id ?? null);
   }, [activeInvoice]);
+
+  useEffect(() => {
+    activeChatIdRef.current = activeChatId;
+    voiceCtrlRef.current?.setActiveChatId(activeChatId);
+  }, [activeChatId]);
 
   useEffect(() => {
     voiceCtrlRef.current?.setVoiceId(voiceId);
@@ -159,6 +205,7 @@ export function App() {
         ...(activeChatId ? { chatId: activeChatId } : {}),
       });
       if (ans.chatId) {
+        activeChatIdRef.current = ans.chatId;
         setActiveChatId(ans.chatId);
       }
       const aiMsg: StoredChatMessage = {
@@ -291,6 +338,7 @@ export function App() {
     setLiveReminderDraft(null);
     try {
       const res = await fetchChatById(chatId);
+      activeChatIdRef.current = res.chat.id;
       setActiveChatId(res.chat.id);
       setChatMessages(res.chat.messages);
     } catch (err) {
@@ -301,6 +349,7 @@ export function App() {
   const handleNewChat = () => {
     setMobileDrawerOpen(false);
     setActiveSection('agent');
+    activeChatIdRef.current = null;
     setActiveChatId(null);
     setChatMessages([]);
     setLiveReminderDraft(null);
@@ -324,6 +373,7 @@ export function App() {
       await seedDemoBaseline(true);
       setLastAnalyzedInvoice(null);
       setLiveReminderDraft(null);
+      activeChatIdRef.current = null;
       setActiveChatId(null);
       setChatMessages([]);
       await refreshWorkspace();

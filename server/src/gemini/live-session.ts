@@ -11,6 +11,7 @@ import { Type } from '@google/genai';
 import { logCall, logGenAI } from '../config/logger.js';
 import { getModels, THINKING_LEVELS, TIMEOUTS_MS } from '../config/models.js';
 import type { InvoiceRecord } from '../schemas/invoice.js';
+import type { StoredChatMessage } from '../store/workspace-data.js';
 import { getV1BetaClient, withTimeout } from './client.js';
 
 export const MUNIM_VOICE_PRESETS = new Map<string, { label: string; lang: string }>([
@@ -171,10 +172,20 @@ export function buildReadOnlyVoiceTools() {
 /**
  * Builds the Munim Hinglish/English voice persona system instruction for natural human dialogue.
  */
-export function buildVoiceSystemInstruction(activeInvoice: InvoiceRecord | null): string {
+export function buildVoiceSystemInstruction(
+  activeInvoice: InvoiceRecord | null,
+  recentTurns: readonly StoredChatMessage[] = [],
+): string {
   const activeHint = activeInvoice
     ? `Active bill on screen: id="${activeInvoice.id}", supplier="${activeInvoice.supplierName}", invoice="${activeInvoice.invoiceNumberRaw}", total="${activeInvoice.grandTotalFormatted}", risk="${activeInvoice.verdict.tier}".`
     : 'Owner is on the Munim Voice Co-Pilot home. Call the matching tool (GST filing, receivables, cash insights, or tree advisor) before answering.';
+
+  const priorTurns = recentTurns.slice(-6);
+  const conversationHint = priorTurns.length
+    ? `\nRecent chat context before switching to voice (continue smoothly from this):\n${priorTurns
+        .map((m) => `${m.role === 'user' ? 'Owner' : 'Munim'}: ${m.text.slice(0, 220)}`)
+        .join('\n')}`
+    : '';
 
   return `You are Munim, the warm, street-smart, trusted accountant and financial co-pilot for an Indian business owner. Speak like a real experienced Indian Munim on a crisp phone call—human, reassuring, direct, and never robotic.
 VOICE & LANGUAGE STYLE:
@@ -185,7 +196,7 @@ GROUNDING & HUMAN APPROVAL RULES:
 - Call the appropriate tool first — NEVER compute money, GST, ITC, or MSME interest in your head. Quote ONLY exact verified figures returned by your tools.
 - While a non-blocking tool runs, speak a brief natural transition if helpful, then give the exact verified answer as soon as the tool responds.
 - You never send emails, approve bills, or transfer money silently: when drafting a reminder or flagging a bill, tell the owner the preview or Approve/Reject card is ready on screen for their tap.
-${activeHint}`;
+${activeHint}${conversationHint}`;
 }
 
 /**
@@ -202,6 +213,7 @@ export function resolveMunimVoiceId(rawVoiceId?: string): string {
 export async function createConstrainedLiveToken(
   activeInvoice: InvoiceRecord | null,
   rawVoiceId?: string,
+  recentTurns: readonly StoredChatMessage[] = [],
 ): Promise<VoiceSessionTokenResponse> {
   const models = getModels();
   const model = models.live;
@@ -212,13 +224,14 @@ export async function createConstrainedLiveToken(
     model,
     voiceId,
     activeInvoiceId: activeInvoice?.id ?? 'none',
+    priorTurnCount: recentTurns.length,
   });
 
   const startedAt = Date.now();
   const aiBeta = getV1BetaClient();
   const expireTime = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const newSessionExpireTime = new Date(Date.now() + 2 * 60 * 1000).toISOString();
-  const systemInstruction = buildVoiceSystemInstruction(activeInvoice);
+  const systemInstruction = buildVoiceSystemInstruction(activeInvoice, recentTurns);
   const tools = buildReadOnlyVoiceTools();
 
   const token = await withTimeout(

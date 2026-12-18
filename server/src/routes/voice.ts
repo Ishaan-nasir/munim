@@ -17,6 +17,7 @@ import { runVoiceFallbackTurn } from '../gemini/voice-fallback.js';
 import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
 import { getStore } from '../store/index.js';
 import {
+  getWorkspaceChat,
   getWorkspaceItcDecisions,
   listWorkspaceBrainFacts,
   listWorkspaceChats,
@@ -32,6 +33,7 @@ const audioUpload = multer({
 const sessionReqSchema = z.object({
   invoiceId: z.string().trim().optional(),
   voiceId: z.string().trim().optional(),
+  chatId: z.string().trim().max(80).optional(),
 });
 
 /**
@@ -47,19 +49,28 @@ export function buildVoiceRouter(): Router {
     const parsed = sessionReqSchema.safeParse(req.body ?? {});
     const invoiceId = parsed.success ? parsed.data.invoiceId : undefined;
     const voiceId = parsed.success ? parsed.data.voiceId : undefined;
+    const chatId = parsed.success ? parsed.data.chatId : undefined;
     logCall('POST /api/voice/session', {
       workspaceId,
       invoiceId: invoiceId ?? null,
       voiceId: voiceId ?? null,
+      chatId: chatId ?? null,
     });
 
     try {
       const store = getStore();
-      const activeInvoice = invoiceId
-        ? await store.getInvoice(workspaceId, invoiceId)
-        : (await store.listInvoices(workspaceId, 1)).items[0] ?? null;
+      const [activeInvoice, existingChat] = await Promise.all([
+        invoiceId
+          ? store.getInvoice(workspaceId, invoiceId)
+          : (await store.listInvoices(workspaceId, 1)).items[0] ?? null,
+        chatId ? getWorkspaceChat(workspaceId, chatId) : Promise.resolve(null),
+      ]);
 
-      const session = await createConstrainedLiveToken(activeInvoice, voiceId);
+      const session = await createConstrainedLiveToken(
+        activeInvoice,
+        voiceId,
+        existingChat?.messages ?? [],
+      );
 
       await store.recordAuditEvent({
         id: `evt_${randomUUID().slice(0, 12)}`,
