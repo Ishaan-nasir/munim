@@ -1,16 +1,20 @@
 /**
- * Feature: Munim Archival Ledger Stylesheet (`web/src/index.css`)
+ * Feature: Munim Archival Beige & Forest Green Design System (`web/src/index.css`)
  * Use Cases:
- * - Defines warm paper surfaces, crisp ledger hairlines, and tabular numeral typography
- *   aligned with `design-taste-frontend` (no neon, no gradients, no generic card clutter).
+ * - Warm Beige (#F5EFE6 / #FBF8F3) + Deep Forest Green (#1B5E3A / #14532D) palette.
+ * - Sweeping arched dotted halftone floor (`.munim-dot-wave`) modeled on the voice agent canvas,
+ *   breathing organically when idle and accelerating smoothly when live voice is active.
+ * - Fluid drawer transitions, subtle message entrance, and animated voice equalizer bars.
  */
 @import "tailwindcss";
 
 @layer base {
+  html,
   body {
-    font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #fafaf7;
-    color: #141413;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #f5efe6;
+    color: #161b17;
+    overflow-x: hidden;
   }
 
   code,
@@ -23,4 +27,113 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Signature arched halftone dotted wave at the bottom of the Agent canvas */
+@keyframes munimDotBreathe {
+  0%,
+  100% {
+    transform: translateY(6px) scaleY(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translateY(-4px) scaleY(1.04);
+    opacity: 0.95;
+  }
+}
+
+@keyframes munimDotLive {
+  0%,
+  100% {
+    transform: translateY(2px) scaleY(0.95) scaleX(0.99);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translateY(-10px) scaleY(1.08) scaleX(1.02);
+    opacity: 1;
+  }
+}
+
+.munim-dot-wave-wrap {
+  position: relative;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.munim-dot-wave {
+  background-image:
+    radial-gradient(circle, rgba(21, 128, 61, 0.56) 1.55px, transparent 1.7px),
+    radial-gradient(circle, rgba(20, 83, 45, 0.34) 1.15px, transparent 1.3px);
+  background-size: 10px 10px, 14px 14px;
+  background-position: 0 0, 5px 5px;
+  -webkit-mask-image: radial-gradient(76% 96% at 50% 100%, #000 18%, rgba(0, 0, 0, 0.65) 56%, transparent 94%);
+  mask-image: radial-gradient(76% 96% at 50% 100%, #000 18%, rgba(0, 0, 0, 0.65) 56%, transparent 94%);
+  animation: munimDotBreathe 5.5s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.munim-dot-wave.is-live {
+  background-image:
+    radial-gradient(circle, rgba(21, 128, 61, 0.85) 1.75px, transparent 1.9px),
+    radial-gradient(circle, rgba(16, 185, 129, 0.55) 1.25px, transparent 1.4px);
+  animation: munimDotLive 1.6s ease-in-out infinite;
+}
+
+@keyframes munimOrbPulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+.munim-orb-ring {
+  animation: munimOrbPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes munimWaveBar {
+  0%,
+  100% {
+    transform: scaleY(0.32);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.munim-wave-bar {
+  animation: munimWaveBar 0.85s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes munimFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.munim-fade-up {
+  animation: munimFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.munim-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.munim-scroll::-webkit-scrollbar-thumb {
+  background: #d9cfbe;
+  border-radius: 9999px;
 }

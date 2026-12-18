@@ -16,7 +16,9 @@ import type {
 import { checkAmountInWords } from './amount-in-words.js';
 import { checkSupplierAnomaly } from './anomaly.js';
 import { checkArithmetic } from './arithmetic.js';
+import { checkInvoiceDateSanity, checkTdsThresholdAdvisory } from './dates.js';
 import { buildDuplicateKey, normaliseInvoiceNumber, resolveDocumentFamily } from './duplicate-key.js';
+import { computeFinancialExposure, type FinancialExposure } from './exposure.js';
 import { checkGstRules } from './gst-rules.js';
 import { checkGstinValidity } from './gstin.js';
 import { formatPaiseINR, paiseToSafeNumber } from './money.js';
@@ -34,6 +36,7 @@ export interface VerificationInput {
   triage: TriageResult;
   duplicateMatch: DuplicateLookupMatch | null;
   priorApprovedPaise: readonly bigint[];
+  extraChecks?: readonly CheckResult[];
 }
 
 export interface VerificationOutput {
@@ -42,8 +45,11 @@ export interface VerificationOutput {
   invoiceNumberNorm: string;
   grandTotalPaise: number;
   grandTotalFormatted: string;
+  taxTotalPaise: number;
+  gstinSyntaxPass: boolean;
   checks: CheckResult[];
   verdict: RiskVerdict;
+  exposure: FinancialExposure;
 }
 
 /**
@@ -110,6 +116,10 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
   // Check 6: Supplier historical amount anomaly
   const anomalyCheck = checkSupplierAnomaly(arith.grandTotalPaise, priorApprovedPaise);
 
+  // Check 7 & 8 (Clyve D795 + Sec 194C/194J): Invoice date window & TDS advisory
+  const dateCheck = checkInvoiceDateSanity(extracted.invoiceDate, docFamily);
+  const tdsCheck = checkTdsThresholdAdvisory(arith.grandTotalPaise, priorApprovedPaise);
+
   const checks: CheckResult[] = [
     gstinCheck,
     arith.check,
@@ -117,6 +127,8 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
     duplicateCheck,
     wordsCheck,
     anomalyCheck,
+    dateCheck,
+    tdsCheck,
   ];
 
   // Guard: Flag Purchase Orders mistakenly submitted as payable invoices
@@ -139,7 +151,21 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
     });
   }
 
+  if (input.extraChecks?.length) {
+    for (const extra of input.extraChecks) {
+      checks.push(extra);
+    }
+  }
+
   const verdict = computeRiskVerdict(checks, triage, docFamily);
+  const exposure = computeFinancialExposure({
+    docFamily,
+    checks,
+    subtotalPaise: arith.subtotalPaise,
+    taxTotalPaise: arith.taxTotalPaise,
+    grandTotalPaise: arith.grandTotalPaise,
+    roundOffPaise: arith.roundOffPaise,
+  });
   const grandTotalPaiseBig = arith.grandTotalPaise ?? 0n;
 
   return {
@@ -148,7 +174,10 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
     invoiceNumberNorm,
     grandTotalPaise: paiseToSafeNumber(grandTotalPaiseBig),
     grandTotalFormatted: formatPaiseINR(grandTotalPaiseBig),
+    taxTotalPaise: paiseToSafeNumber(arith.taxTotalPaise),
+    gstinSyntaxPass: gstinCheck.pass,
     checks,
     verdict,
+    exposure,
   };
 }

@@ -258,8 +258,8 @@ From [`AGENT.md`](AGENT.md):
 | **Multimodal & structured extraction** | [Gemini API](https://ai.google.dev/) (Vision + Structured Output + Function Calling) | Extracts invoice fields into a strict JSON schema and narrates verified check results in Hindi/English |
 | **Real-time voice** | [Gemini Live API](https://ai.google.dev/) | Low-latency Hindi/English voice conversation grounded in backend verdicts via function calling |
 | **Prompt & schema iteration** | [Google AI Studio](https://aistudio.google.com/) | Prompt tuning and structured-output testing against Indian GST and *kacha* bill samples |
-| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), Gemini orchestration, and Firestore integration |
-| **Frontend** | [React](https://react.dev/) + [Vite](https://vite.dev/) | Mobile-friendly single-page UI (bill upload, red-flag result card, mic button, Approve / Reject) served from the same Cloud Run service |
+| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), 5-branch Vectorless Tree advisor, 13-week cash forecast, and Firestore integration |
+| **Frontend & Mobile APK** | [React](https://react.dev/) + [Vite](https://vite.dev/) + [Android APK](android/munim-app.apk) | Voice-first Beige & Forest Green PWA (`Agent`, `Dashboard`, `Documents`, `Receivables`, `GST & Reports`, `Company Brain`) + signed Android APK (`/munim-app.apk`) |
 | **Database** | [Cloud Firestore](https://firebase.google.com/docs/firestore) | Stores extracted invoices, supplier payment history, check outputs, review queue, and timestamped approvals |
 | **Hosting** | [Google Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | Live in `asia-south1` ([`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)) |
 
@@ -331,6 +331,7 @@ npx tsx scripts/run-eval.ts
 The React + Vite frontend and verification backend are packaged into a single non-root **Cloud Run** container (`Dockerfile`), with `GEMINI_API_KEY` injected via Google Cloud Secret Manager (never baked into the container image). Reproducible bootstrap and cleanup helpers live in [`infra/setup.sh`](infra/setup.sh) and [`infra/teardown.sh`](infra/teardown.sh).
 
 - **Live URL:** [`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)
+- **Installable Android APK:** [`https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk`](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk) (also built at [`android/munim-app.apk`](android/munim-app.apk); full Kotlin/Compose Android Studio project in [`android/`](android/README.md))
 
 > [!IMPORTANT]
 > Browser microphone access for **Gemini Live API** requires a secure context (`HTTPS` on Cloud Run, or `localhost` during local development).
@@ -345,11 +346,11 @@ The React + Vite frontend and verification backend are packaged into a single no
 <td valign="top">
 
 - [x] Multimodal bill extraction endpoint with strict JSON Schema (`gemini-decision-2` + `gemini-4-hydrogen` / `gemini-4-neon`)
-- [x] All 6 deterministic checks in `BigInt` integer paise + 17 unit tests with planted errors
-- [x] Firestore persistence for invoices, duplicate detection, and supplier history
-- [x] Deterministic `LOW` / `MEDIUM` / `HIGH` risk verdict + numeral-guarded Hindi/English explanation
-- [x] Gemini Live API (`gemini-4-live`) Hindi/English voice interface with read-only function calling + `/api/voice/turn` fallback
-- [x] Mobile-friendly React + Vite UI with Approve / Reject audit trail
+- [x] All 6 core checks + 3-Layer GSTIN Shield + Clyve date sanity & TDS 194C/194J checks in `BigInt` paise (21 unit & API tests)
+- [x] Cloud Firestore 5-branch Vectorless Hierarchical Tree (`Payables`, `Receivables`, `GST Filings`, `Company Brain`, `Past Chats`)
+- [x] Metior 3.0 & Clyve v4 financial engines: 13-week cash forecast, MSME s.16 interest, 3-tone Email/WhatsApp reminders, GSTR-3B `Keep/Reverse ITC` toggle, & CA Purchase Register CSV
+- [x] Gemini Live API (`gemini-4-live`) Indian advisor voices (`en-in-advisor-3` / `hi-in-advisor-12`) with 10 `NON_BLOCKING` tools
+- [x] Beige & Forest Green Voice-First UI (pulsating dotted halftone floor, Claude push-over sidebar, Metior desktop platform) + signed [`munim-app.apk`](android/munim-app.apk)
 - [x] Single-service Cloud Run deployment (`asia-south1`) + [`docs/media/architecture.png`](docs/media/architecture.png)
 
 </td>

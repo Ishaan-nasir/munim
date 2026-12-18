@@ -1,18 +1,23 @@
 /**
- * Feature: Browser Gemini 4 Live Voice Controller (`web/src/lib/live-voice.ts`)
+ * Feature: Browser Gemini 4 Live 10-Tool Voice Controller (`web/src/lib/live-voice.ts`)
  * Use Cases:
  * - Connects directly to `gemini-4-live` (`v1beta` WebSocket) using a single-use constrained
- *   ephemeral token (`uses: 1`) from `/api/voice/session` ([ADR-006]).
- * - Streams 16kHz Int16 mono PCM mic chunks via `sendRealtimeInput({ audio })`, plays 24kHz PCM
- *   model audio cleanly (clearing queue immediately on `interrupted: true`), handles read-only
- *   `toolCall` requests (`get_invoice_verdict`, `get_supplier_history`, `list_recent_bills`),
- *   and closes cleanly after 90s idle to avoid WS 1008 inactivity drops.
+ *   ephemeral token (`uses: 1`) with native Indian Financial Advisor preset voices ([ADR-006]).
+ * - Streams 16kHz Int16 mono PCM mic chunks, plays 24kHz PCM audio cleanly (clearing on
+ *   barge-in `interrupted`), executes all 10 read/draft/brain tools against the backend, and
+ *   surfaces Reminder Drafts + Company Brain updates live to the UI.
  */
 import { GoogleGenAI, Modality, type LiveServerMessage } from '@google/genai';
 import {
+  addBrainFact,
+  type AdvisorCitation,
+  askAdvisor,
+  draftPaymentReminder,
+  fetchAdvisorSummary,
   fetchInvoices,
   fetchInvoiceVerdict,
   mintVoiceSession,
+  type PaymentReminderDraft,
   sendFallbackVoiceTurn,
 } from './api';
 
@@ -21,6 +26,11 @@ export interface VoiceTranscriptEntry {
   role: 'owner' | 'munim' | 'tool';
   text: string;
   ts: string;
+  toolUsed?: string;
+  citations?: AdvisorCitation[];
+  figures?: Array<{ label: string; value: string }>;
+  askNext?: string[];
+  reminderDraft?: PaymentReminderDraft;
 }
 
 export type LiveVoiceStatus =
@@ -35,6 +45,8 @@ export interface LiveVoiceCallbacks {
   onStatus: (status: LiveVoiceStatus, detail?: string) => void;
   onEntry: (entry: VoiceTranscriptEntry) => void;
   onLevel: (level: number) => void;
+  onReminderDraft?: (draft: PaymentReminderDraft) => void;
+  onWorkspaceChanged?: () => void;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -78,319 +90,441 @@ export class MunimVoiceController {
   private session: Awaited<ReturnType<GoogleGenAI['live']['connect']>> | null = null;
   private captureCtx: AudioContext | null = null;
   private playbackCtx: AudioContext | null = null;
-  private mediaStream: MediaStream | null = null;
-  private processor: ScriptProcessorNode | null = null;
+  private micStream: MediaStream | null = null;
+  private processorNode: ScriptProcessorNode | null = null;
   private nextPlayTime = 0;
-  private activeSources: AudioBufferSourceNode[] = [];
+  private activeSources = new Set<AudioBufferSourceNode>();
+  private fallbackAudioEl: HTMLAudioElement | null = null;
+  private activeInvoiceId: string | null = null;
+  private voiceId = 'en-in-advisor-3';
+  private callbacks: LiveVoiceCallbacks;
+  private closed = true;
   private idleTimer: number | null = null;
-  private activeInvoiceId: string | undefined;
-  private cb: LiveVoiceCallbacks;
-  private counter = 0;
 
   constructor(callbacks: LiveVoiceCallbacks) {
-    this.cb = callbacks;
+    this.callbacks = callbacks;
   }
 
-  private emitEntry(role: VoiceTranscriptEntry['role'], text: string) {
-    this.counter += 1;
-    this.cb.onEntry({
-      id: `vt_${Date.now()}_${this.counter}`,
-      role,
-      text,
-      ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    });
+  public setActiveInvoice(invoiceId: string | null, _meta?: unknown): void {
+    this.activeInvoiceId = invoiceId;
   }
 
-  private resetIdleTimer() {
-    if (this.idleTimer !== null) window.clearTimeout(this.idleTimer);
-    // Close cleanly at 90s before Gemini Live's 120s inactivity close (WS 1008)
+  public start(invoiceId?: string | null): Promise<void> {
+    if (invoiceId !== undefined) this.activeInvoiceId = invoiceId;
+    return this.startLive();
+  }
+
+  public askQuestion(text: string, invoiceId?: string | null): Promise<void> {
+    if (invoiceId !== undefined) this.activeInvoiceId = invoiceId;
+    return this.askViaFallback(text);
+  }
+
+  public setVoiceId(voiceId: string): void {
+    this.voiceId = voiceId;
+  }
+
+  private bumpIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      window.clearTimeout(this.idleTimer);
+    }
     this.idleTimer = window.setTimeout(() => {
-      this.stop();
+      if (!this.closed) {
+        this.callbacks.onEntry({
+          id: `sys_${Date.now()}`,
+          role: 'tool',
+          text: 'Live session paused cleanly after 90s idle. Tap mic to resume.',
+          ts: new Date().toISOString(),
+        });
+        void this.stop();
+      }
     }, 90_000);
   }
 
-  private clearPlaybackQueue() {
+  private clearAudioQueue(): void {
     for (const src of this.activeSources) {
       try {
         src.stop();
       } catch {
-        // already stopped
+        // Ignore already-stopped nodes
       }
     }
-    this.activeSources = [];
+    this.activeSources.clear();
     if (this.playbackCtx) {
       this.nextPlayTime = this.playbackCtx.currentTime;
     }
   }
 
-  private enqueuePcm24k(base64Audio: string) {
+  private playPcm24k(base64Pcm: string): void {
     if (!this.playbackCtx) {
       this.playbackCtx = new AudioContext({ sampleRate: 24000 });
-      this.nextPlayTime = this.playbackCtx.currentTime;
     }
-    const pcm = base64ToInt16(base64Audio);
+    if (this.playbackCtx.state === 'suspended') {
+      void this.playbackCtx.resume();
+    }
+    const pcm = base64ToInt16(base64Pcm);
     const floats = new Float32Array(pcm.length);
     for (let i = 0; i < pcm.length; i += 1) {
       floats[i] = pcm[i]! / 32768;
     }
-    const buffer = this.playbackCtx.createBuffer(1, floats.length, 24000);
-    buffer.copyToChannel(floats, 0);
+    const buf = this.playbackCtx.createBuffer(1, floats.length, 24000);
+    buf.getChannelData(0).set(floats);
 
     const src = this.playbackCtx.createBufferSource();
-    src.buffer = buffer;
+    src.buffer = buf;
     src.connect(this.playbackCtx.destination);
     const startAt = Math.max(this.playbackCtx.currentTime, this.nextPlayTime);
     src.start(startAt);
-    this.nextPlayTime = startAt + buffer.duration;
-    this.activeSources.push(src);
+    this.nextPlayTime = startAt + buf.duration;
+    this.activeSources.add(src);
     src.onended = () => {
-      this.activeSources = this.activeSources.filter((s) => s !== src);
+      this.activeSources.delete(src);
+      if (this.activeSources.size === 0 && !this.closed) {
+        this.callbacks.onStatus('listening', 'Listening');
+      }
     };
   }
 
-  private async handleToolCall(msg: LiveServerMessage) {
-    const calls = msg.toolCall?.functionCalls;
-    if (!calls || !this.session) return;
+  private playWavBase64(base64: string, mimeType = 'audio/wav'): void {
+    if (this.fallbackAudioEl) {
+      this.fallbackAudioEl.pause();
+    }
+    const audio = new Audio(`data:${mimeType};base64,${base64}`);
+    this.fallbackAudioEl = audio;
+    this.callbacks.onStatus('speaking', 'Speaking');
+    audio.onended = () => {
+      this.callbacks.onStatus('idle');
+    };
+    void audio.play().catch(() => {
+      this.callbacks.onStatus('idle');
+    });
+  }
 
-    const functionResponses: Array<{ id?: string; name?: string; response: Record<string, unknown> }> = [];
+  private async startMicCapture(): Promise<void> {
+    this.micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
+      },
+    });
+    this.captureCtx = new AudioContext();
+    const source = this.captureCtx.createMediaStreamSource(this.micStream);
+    this.processorNode = this.captureCtx.createScriptProcessor(2048, 1, 1);
+
+    this.processorNode.onaudioprocess = (ev) => {
+      if (this.closed || !this.session) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < input.length; i += 1) {
+        sum += input[i]! * input[i]!;
+      }
+      const rms = Math.sqrt(sum / Math.max(1, input.length));
+      this.callbacks.onLevel(Math.min(1, rms * 6));
+
+      const pcm16 = downsampleTo16kInt16(input, this.captureCtx?.sampleRate ?? 48000);
+      const b64 = bytesToBase64(new Uint8Array(pcm16.buffer));
+      try {
+        this.session.sendRealtimeInput({
+          audio: {
+            data: b64,
+            mimeType: 'audio/pcm;rate=16000',
+          },
+        });
+      } catch {
+        // Session closing
+      }
+    };
+
+    source.connect(this.processorNode);
+    this.processorNode.connect(this.captureCtx.destination);
+  }
+
+  private async handleToolCalls(
+    calls: NonNullable<LiveServerMessage['toolCall']>['functionCalls'],
+  ): Promise<void> {
+    if (!calls || calls.length === 0 || !this.session) return;
+    const responses: Array<{ id?: string; name?: string; response: Record<string, unknown> }> = [];
 
     for (const call of calls) {
-      const name = call.name || 'get_invoice_verdict';
-      const args = (call.args || {}) as Record<string, unknown>;
+      const name = call.name || 'unknown';
+      const args = (call.args ?? {}) as Record<string, unknown>;
       const targetId =
-        (typeof args.invoiceId === 'string' && args.invoiceId) || this.activeInvoiceId;
+        typeof args.invoiceId === 'string' && args.invoiceId.trim()
+          ? args.invoiceId.trim()
+          : this.activeInvoiceId;
 
-      this.emitEntry('tool', `Checked backend: ${name}()`);
+      this.callbacks.onEntry({
+        id: `tool_${Date.now()}_${Math.random()}`,
+        role: 'tool',
+        text: `${name}()`,
+        toolUsed: name,
+        ts: new Date().toISOString(),
+      });
 
       try {
+        let result: Record<string, unknown> = {};
         if (name === 'get_invoice_verdict' || name === 'get_supplier_history') {
-          if (targetId) {
-            const verdict = await fetchInvoiceVerdict(targetId);
-            functionResponses.push({ id: call.id, name: call.name, response: verdict });
-          } else {
+          let resolvedId = targetId;
+          if (!resolvedId) {
             const list = await fetchInvoices(1);
-            const first = list.items[0];
-            const verdict = first ? await fetchInvoiceVerdict(first.id) : { error: 'No bills uploaded yet' };
-            functionResponses.push({ id: call.id, name: call.name, response: verdict });
+            resolvedId = list.items[0]?.id ?? null;
           }
+          result = resolvedId
+            ? await fetchInvoiceVerdict(resolvedId)
+            : { error: 'No supplier bill uploaded yet.' };
         } else if (name === 'list_recent_bills') {
           const limit = typeof args.limit === 'number' ? Math.min(10, Math.max(1, args.limit)) : 5;
-          const list = await fetchInvoices(limit);
-          functionResponses.push({
-            id: call.id,
-            name: call.name,
-            response: {
-              bills: list.items.map((b) => ({
-                id: b.id,
-                supplierName: b.supplierName,
-                invoiceNumber: b.invoiceNumberRaw,
-                grandTotal: b.grandTotalFormatted,
-                riskVerdict: b.verdict.tier,
-                status: b.status,
-              })),
-            },
+          const [list, summary] = await Promise.all([fetchInvoices(limit), fetchAdvisorSummary()]);
+          result = {
+            payFirstQueue: summary.insights.payFirstQueue.slice(0, limit),
+            bills: list.items.map((b) => ({
+              id: b.id,
+              supplier: b.supplierName,
+              invoiceNumber: b.invoiceNumberRaw,
+              total: b.grandTotalFormatted,
+              risk: b.verdict.tier,
+              status: b.status,
+            })),
+          };
+        } else if (name === 'get_gst_itc_summary') {
+          const summary = await fetchAdvisorSummary();
+          result = {
+            savedByMunim: summary.savedByMunimFormatted,
+            pendingPayables: summary.pendingPayablesFormatted,
+            pendingSafe: summary.pendingSafeFormatted,
+            pendingHold: summary.pendingHoldFormatted,
+            eligibleItc: summary.eligibleItcFormatted,
+            blockedItc: summary.blockedItcFormatted,
+            netGstPayable: summary.gstFilingsSummary.netGstPayableFormatted,
+          };
+        } else if (name === 'get_gst_filing_status') {
+          const summary = await fetchAdvisorSummary();
+          result = summary.gstFilingsSummary as unknown as Record<string, unknown>;
+        } else if (name === 'get_unpaid_receivables') {
+          const summary = await fetchAdvisorSummary();
+          result = summary.receivablesSummary as unknown as Record<string, unknown>;
+        } else if (name === 'get_spend_insights') {
+          const summary = await fetchAdvisorSummary();
+          result = summary.insights as unknown as Record<string, unknown>;
+        } else if (name === 'remember_business_fact') {
+          const fact = typeof args.fact === 'string' ? args.fact : '';
+          if (fact.trim()) {
+            const saved = await addBrainFact(fact.trim(), 'rule');
+            this.callbacks.onWorkspaceChanged?.();
+            result = { ok: true, saved: saved.fact };
+          } else {
+            result = { ok: false, error: 'Missing fact text.' };
+          }
+        } else if (name === 'draft_payment_reminder') {
+          const partyQ = String(args.partyQuery ?? '').toLowerCase();
+          const toneRaw = String(args.tone ?? 'friendly').toLowerCase();
+          const tone =
+            toneRaw === 'final' ? 'final' : toneRaw === 'firm' ? 'firm' : 'friendly';
+          const summary = await fetchAdvisorSummary();
+          const targetRec =
+            summary.receivablesSummary.items.find((r) =>
+              r.partyName.toLowerCase().includes(partyQ),
+            ) ??
+            summary.receivablesSummary.items.find((r) => r.status === 'OVERDUE') ??
+            summary.receivablesSummary.items[0];
+          if (targetRec && targetRec.status !== 'PAID') {
+            const { draft } = await draftPaymentReminder(targetRec.id, tone);
+            this.callbacks.onReminderDraft?.(draft);
+            result = {
+              readyForOwnerConfirmation: true,
+              partyName: draft.partyName,
+              invoiceNumber: draft.invoiceNumber,
+              amount: draft.amountFormatted,
+              daysOverdue: draft.daysOverdue,
+              tone: draft.tone,
+            };
+          } else {
+            result = { error: 'No unpaid receivable matched.' };
+          }
+        } else if (name === 'ask_document_advisor') {
+          const q = typeof args.question === 'string' ? args.question : 'Summarize all bills.';
+          const ans = await askAdvisor(q, {
+            ...(targetId ? { activeInvoiceId: targetId } : {}),
           });
-        } else {
-          functionResponses.push({
-            id: call.id,
-            name: call.name,
-            response: { error: 'Unsupported read-only tool' },
-          });
+          if (ans.reminderDraft) {
+            this.callbacks.onReminderDraft?.(ans.reminderDraft);
+          }
+          result = ans as unknown as Record<string, unknown>;
         }
+        responses.push({ id: call.id, name: call.name, response: result });
       } catch (err) {
-        functionResponses.push({
+        responses.push({
           id: call.id,
           name: call.name,
-          response: { error: err instanceof Error ? err.message : 'Backend lookup failed' },
+          response: { error: err instanceof Error ? err.message : 'Backend lookup failed.' },
         });
       }
     }
 
-    this.session.sendToolResponse({ functionResponses });
-  }
-
-  /**
-   * Starts a live `gemini-4-live` WebSocket session with browser mic streaming.
-   */
-  async start(invoiceId?: string): Promise<void> {
-    this.activeInvoiceId = invoiceId;
-    this.stop();
-    this.cb.onStatus('connecting', 'Minting secure voice session...');
-
     try {
-      const tokenResp = await mintVoiceSession(invoiceId);
-      this.mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-
-      this.playbackCtx = new AudioContext({ sampleRate: 24000 });
-      this.nextPlayTime = this.playbackCtx.currentTime;
-
-      const ai = new GoogleGenAI({
-        httpOptions: { apiVersion: 'v1beta' },
-        apiKey: tokenResp.ephemeralToken,
-      });
-
-      this.session = await ai.live.connect({
-        model: tokenResp.model,
-        config: {
-          responseModalities: [Modality.AUDIO],
-          systemInstruction: { parts: [{ text: tokenResp.systemInstruction }] },
-          tools: tokenResp.tools as never,
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
-        },
-        callbacks: {
-          onopen: () => {
-            this.resetIdleTimer();
-            this.cb.onStatus('listening', 'Connected · Ask in Hindi or English');
-          },
-          onmessage: (msg: LiveServerMessage) => {
-            this.resetIdleTimer();
-            if (msg.toolCall) {
-              void this.handleToolCall(msg);
-            }
-            const sc = msg.serverContent;
-            if (!sc) return;
-
-            if (sc.interrupted) {
-              this.clearPlaybackQueue();
-              this.cb.onStatus('listening');
-            }
-            if (sc.modelTurn?.parts) {
-              for (const part of sc.modelTurn.parts) {
-                if (part.inlineData?.data) {
-                  this.cb.onStatus('speaking');
-                  this.enqueuePcm24k(part.inlineData.data);
-                }
-              }
-            }
-            if (sc.inputTranscription?.text) {
-              this.emitEntry('owner', sc.inputTranscription.text);
-            }
-            if (sc.outputTranscription?.text) {
-              this.emitEntry('munim', sc.outputTranscription.text);
-            }
-            if (sc.turnComplete) {
-              this.cb.onStatus('listening');
-            }
-          },
-          onerror: (err) => {
-            this.cb.onStatus('fallback', err?.message || 'Live voice interrupted — use quick questions below');
-            this.stop(false);
-          },
-          onclose: () => {
-            this.cb.onStatus('idle');
-            this.stop(false);
-          },
-        },
-      });
-
-      // Stream 16kHz PCM mic chunks
-      this.captureCtx = new AudioContext();
-      const source = this.captureCtx.createMediaStreamSource(this.mediaStream);
-      this.processor = this.captureCtx.createScriptProcessor(4096, 1, 1);
-      this.processor.onaudioprocess = (ev) => {
-        if (!this.session) return;
-        const floats = ev.inputBuffer.getChannelData(0);
-        let peak = 0;
-        for (let i = 0; i < floats.length; i += 8) {
-          const v = Math.abs(floats[i]!);
-          if (v > peak) peak = v;
-        }
-        this.cb.onLevel(Math.min(1, peak * 4));
-        const pcm16 = downsampleTo16kInt16(floats, this.captureCtx?.sampleRate ?? 48000);
-        const bytes = new Uint8Array(pcm16.buffer);
-        this.session.sendRealtimeInput({
-          audio: { data: bytesToBase64(bytes), mimeType: 'audio/pcm;rate=16000' },
-        });
-      };
-      source.connect(this.processor);
-      this.processor.connect(this.captureCtx.destination);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Microphone or live voice unavailable';
-      this.stop(false);
-      this.cb.onStatus('fallback', `${msg} — tap a quick question below.`);
+      this.session.sendToolResponse({ functionResponses: responses });
+    } catch {
+      // Session already closed
     }
   }
 
-  /**
-   * Sends a text question through the active Live session OR automatically falls back to `/api/voice/turn`.
-   */
-  async askQuestion(text: string, invoiceId?: string): Promise<void> {
-    this.activeInvoiceId = invoiceId ?? this.activeInvoiceId;
-    this.emitEntry('owner', text);
-
-    if (this.session) {
-      this.resetIdleTimer();
-      this.session.sendRealtimeInput({ text });
+  public async startLive(): Promise<void> {
+    if (!this.closed) {
+      await this.stop();
       return;
     }
 
-    // Tier-2 / Tier-3 grounded fallback
-    this.cb.onStatus('speaking', 'Checking verified verdict...');
+    this.callbacks.onStatus('connecting', 'Connecting voice');
     try {
-      const resp = await sendFallbackVoiceTurn({ text, invoiceId: this.activeInvoiceId });
-      this.emitEntry('tool', `Checked backend: ${resp.toolCalled}()`);
-      this.emitEntry('munim', resp.replyText);
+      const tokenPayload = await mintVoiceSession(
+        this.activeInvoiceId ?? undefined,
+        this.voiceId,
+      );
+      this.closed = false;
 
-      if (resp.replyAudioBase64) {
-        const audio = new Audio(
-          `data:${resp.replyAudioMimeType || 'audio/wav'};base64,${resp.replyAudioBase64}`,
-        );
-        void audio.play().catch(() => {});
-      } else if ('speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-          const utt = new SpeechSynthesisUtterance(resp.replyText);
-          utt.lang = 'hi-IN';
-          utt.rate = 1.02;
-          window.speechSynthesis.speak(utt);
-        } catch {
-          // ignore speech synthesis restrictions
-        }
-      }
-      this.cb.onStatus('idle');
+      const liveAi = new GoogleGenAI({
+        apiKey: tokenPayload.ephemeralToken,
+        httpOptions: { apiVersion: 'v1beta' },
+      });
+
+      this.session = await liveAi.live.connect({
+        model: tokenPayload.model,
+        config: {
+          responseModalities: [Modality.AUDIO],
+        },
+        callbacks: {
+          onopen: () => {
+            this.callbacks.onStatus('listening', 'Listening');
+            this.bumpIdleTimer();
+          },
+          onmessage: (msg: LiveServerMessage) => {
+            this.bumpIdleTimer();
+            const content = msg.serverContent;
+            if (content?.interrupted) {
+              this.clearAudioQueue();
+            }
+            if (content?.modelTurn?.parts) {
+              for (const part of content.modelTurn.parts) {
+                if (part.inlineData?.data) {
+                  this.callbacks.onStatus('speaking', 'Speaking');
+                  this.playPcm24k(part.inlineData.data);
+                }
+              }
+            }
+            if (content?.inputTranscription?.text) {
+              const txt = content.inputTranscription.text.trim();
+              if (txt) {
+                this.callbacks.onEntry({
+                  id: `u_${Date.now()}_${Math.random()}`,
+                  role: 'owner',
+                  text: txt,
+                  ts: new Date().toISOString(),
+                });
+              }
+            }
+            if (content?.outputTranscription?.text) {
+              const txt = content.outputTranscription.text.trim();
+              if (txt) {
+                this.callbacks.onEntry({
+                  id: `m_${Date.now()}_${Math.random()}`,
+                  role: 'munim',
+                  text: txt,
+                  ts: new Date().toISOString(),
+                });
+              }
+            }
+            if (msg.toolCall?.functionCalls) {
+              void this.handleToolCalls(msg.toolCall.functionCalls);
+            }
+          },
+          onerror: () => {
+            this.callbacks.onStatus('fallback', 'Using voice turn backup');
+          },
+          onclose: () => {
+            if (!this.closed) {
+              void this.stop();
+            }
+          },
+        },
+      });
+
+      await this.startMicCapture();
+      this.bumpIdleTimer();
     } catch (err) {
-      this.cb.onStatus('error', err instanceof Error ? err.message : 'Voice lookup failed');
+      this.closed = true;
+      const reason = err instanceof Error ? err.message : 'Live microphone unavailable.';
+      this.callbacks.onStatus('fallback', reason);
+      await this.stopAudioOnly();
     }
   }
 
-  /**
-   * Cleanly closes mic capture, audio playback, and upstream Gemini Live WebSocket.
-   */
-  stop(setIdle = true): void {
+  public async askViaFallback(text: string): Promise<void> {
+    this.callbacks.onStatus('connecting', 'Checking Munim ledger');
+    this.callbacks.onEntry({
+      id: `u_${Date.now()}`,
+      role: 'owner',
+      text,
+      ts: new Date().toISOString(),
+    });
+    const res = await sendFallbackVoiceTurn({
+      text,
+      invoiceId: this.activeInvoiceId ?? undefined,
+      voiceId: this.voiceId,
+    });
+    this.callbacks.onEntry({
+      id: `m_${Date.now()}`,
+      role: 'munim',
+      text: res.replyText,
+      toolUsed: res.toolCalled,
+      citations: res.citations,
+      figures: res.figures,
+      askNext: res.askNext,
+      reminderDraft: res.reminderDraft,
+      ts: new Date().toISOString(),
+    });
+    if (res.reminderDraft) {
+      this.callbacks.onReminderDraft?.(res.reminderDraft);
+    }
+    if (res.replyAudioBase64) {
+      this.playWavBase64(res.replyAudioBase64, res.replyAudioMimeType);
+    } else {
+      this.callbacks.onStatus('idle');
+    }
+  }
+
+  private async stopAudioOnly(): Promise<void> {
+    this.clearAudioQueue();
+    if (this.processorNode) {
+      this.processorNode.disconnect();
+      this.processorNode = null;
+    }
+    if (this.captureCtx) {
+      await this.captureCtx.close().catch(() => {});
+      this.captureCtx = null;
+    }
+    if (this.micStream) {
+      this.micStream.getTracks().forEach((t) => t.stop());
+      this.micStream = null;
+    }
+    this.callbacks.onLevel(0);
+  }
+
+  public async stop(_notify = true): Promise<void> {
+    this.closed = true;
     if (this.idleTimer !== null) {
       window.clearTimeout(this.idleTimer);
       this.idleTimer = null;
     }
-    this.clearPlaybackQueue();
-    if (this.processor) {
-      this.processor.disconnect();
-      this.processor = null;
-    }
-    if (this.captureCtx) {
-      void this.captureCtx.close();
-      this.captureCtx = null;
-    }
-    if (this.mediaStream) {
-      for (const track of this.mediaStream.getTracks()) track.stop();
-      this.mediaStream = null;
-    }
     if (this.session) {
       try {
-        this.session.sendRealtimeInput({ audioStreamEnd: true });
         this.session.close();
       } catch {
-        // ignore close errors
+        // Ignore
       }
       this.session = null;
     }
-    this.cb.onLevel(0);
-    if (setIdle) this.cb.onStatus('idle');
+    await this.stopAudioOnly();
+    this.callbacks.onStatus('idle');
   }
 }

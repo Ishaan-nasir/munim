@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
+import { verifyGstinRegistryLayers } from '../checks/gstin-registry.js';
 import { runAllVerificationChecks } from '../checks/run-checks.js';
 import { getEnv } from '../config/env.js';
 import { logCall, logError } from '../config/logger.js';
@@ -178,20 +179,31 @@ export function buildInvoicesRouter(): Router {
           priorApprovedPaise: [],
         });
 
-        const [duplicateMatch, priorApprovedPaise] = await Promise.all([
+        const [duplicateMatch, priorApprovedPaise, workspaceInvoices] = await Promise.all([
           store.findDuplicate(workspaceId, tempPreChecks.duplicateKey),
           store.listSupplierApprovedTotals(
             workspaceId,
             extraction.extracted.supplierGstin ?? '',
             extraction.extracted.supplierName,
           ),
+          store.listInvoices(workspaceId, 50),
         ]);
+
+        const gstinRegistryCheck = await verifyGstinRegistryLayers({
+          supplierName: extraction.extracted.supplierName,
+          supplierGstin: extraction.extracted.supplierGstin ?? '',
+          docFamily: tempPreChecks.docFamily,
+          syntaxCheckPass: tempPreChecks.gstinSyntaxPass,
+          hasTaxCharged: tempPreChecks.taxTotalPaise > 0,
+          existingInvoices: workspaceInvoices.items,
+        });
 
         const verified = runAllVerificationChecks({
           extracted: extraction.extracted,
           triage,
           duplicateMatch,
           priorApprovedPaise,
+          extraChecks: [gstinRegistryCheck],
         });
 
         // Step 4: Grounded Hinglish + English explanation (+ numeralGuard + code fallback)
@@ -230,6 +242,7 @@ export function buildInvoicesRouter(): Router {
           },
           checks: verified.checks,
           verdict: verified.verdict,
+          exposure: verified.exposure,
           explanation,
           createdAt: now,
         };

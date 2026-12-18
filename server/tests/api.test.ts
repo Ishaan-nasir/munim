@@ -195,4 +195,87 @@ describe('Munim HTTP Security & State Machine', () => {
       await srv.close();
     }
   });
+
+  it('aggregates BigInt workspace ITC summary and answers persistent advisor queries with citations', async () => {
+    await store.seedDemoBaseline('demo-smb-01', true);
+    const srv = await startTestServer();
+    try {
+      const sumRes = await fetch(`${srv.baseUrl}/api/advisor/summary`);
+      expect(sumRes.status).toBe(200);
+      const sumJson = (await sumRes.json()) as {
+        totalBills: number;
+        eligibleItcPaise: number;
+        approvedPaidPaise: number;
+        suppliers: Array<{ name: string }>;
+      };
+      expect(sumJson.totalBills).toBe(4);
+      expect(sumJson.approvedPaidPaise).toBeGreaterThan(0);
+      expect(sumJson.eligibleItcPaise).toBeGreaterThan(0);
+      expect(sumJson.suppliers.length).toBe(2);
+
+      const askRes = await fetch(`${srv.baseUrl}/api/advisor/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: 'Shree Balaji ka ITC aur history batao?' }),
+      });
+      expect(askRes.status).toBe(200);
+      const askJson = (await askRes.json()) as {
+        answer: string;
+        citations: Array<{ invoiceNumber: string; treePath: string }>;
+        searchedBillCount: number;
+        totalWorkspaceBills: number;
+        chatId: string;
+        askNext: string[];
+      };
+      expect(askJson.searchedBillCount).toBe(4);
+      expect(askJson.totalWorkspaceBills).toBe(4);
+      expect(askJson.citations.length).toBeGreaterThan(0);
+      expect(askJson.citations[0]!.treePath.length).toBeGreaterThan(4);
+      expect(askJson.chatId).toMatch(/^chat_/);
+      expect(askJson.askNext.length).toBeGreaterThan(0);
+      expect(askJson.answer.length).toBeGreaterThan(10);
+
+      // Persistent chats list + star toggle
+      const chatsRes = await fetch(`${srv.baseUrl}/api/advisor/chats`);
+      expect(chatsRes.status).toBe(200);
+      const chatsJson = (await chatsRes.json()) as { items: Array<{ id: string; starred: boolean }> };
+      expect(chatsJson.items.some((c) => c.id === askJson.chatId)).toBe(true);
+
+      const starRes = await fetch(`${srv.baseUrl}/api/advisor/chats/${askJson.chatId}/star`, {
+        method: 'POST',
+      });
+      expect(starRes.status).toBe(200);
+      const starJson = (await starRes.json()) as { chat: { starred: boolean } };
+      expect(starJson.chat.starred).toBe(true);
+
+      // 3-tone payment reminder draft + Company Brain + Purchase Register CSV export
+      const remRes = await fetch(
+        `${srv.baseUrl}/api/advisor/receivables/rec_sharma_01/draft-reminder`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tone: 'final' }),
+        },
+      );
+      expect(remRes.status).toBe(200);
+      const remJson = (await remRes.json()) as { draft: { tone: string; subject: string } };
+      expect(remJson.draft.tone).toBe('final');
+      expect(remJson.draft.subject).toContain('MSMED');
+
+      const brainRes = await fetch(`${srv.baseUrl}/api/advisor/brain`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: 'Hold freight bills without LR copy', category: 'rule' }),
+      });
+      expect(brainRes.status).toBe(200);
+
+      const csvRes = await fetch(`${srv.baseUrl}/api/advisor/export/purchase-register.csv`);
+      expect(csvRes.status).toBe(200);
+      const csvText = await csvRes.text();
+      expect(csvText).toContain('GSTR-3B ITC Decision');
+      expect(csvText).toContain('Shree Balaji Traders');
+    } finally {
+      await srv.close();
+    }
+  });
 });

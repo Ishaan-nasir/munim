@@ -14,6 +14,7 @@ import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS } from '../config/models.js';
 import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
 import { getStore } from '../store/index.js';
+import { resetWorkspaceBusinessData } from '../store/workspace-data.js';
 
 /**
  * Builds the Express router for `/api/samples/*`.
@@ -65,6 +66,9 @@ export function buildSamplesRouter(): Router {
     logCall('POST /api/samples/seed', { workspaceId, reset });
     try {
       const result = await getStore().seedDemoBaseline(workspaceId, reset);
+      if (reset) {
+        await resetWorkspaceBusinessData(workspaceId);
+      }
       res.json({ ok: true, workspaceId, reset, ...result });
     } catch (err) {
       logError('samples.seed_failed', err, { workspaceId });

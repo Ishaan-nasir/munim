@@ -1,0 +1,17 @@
+{
+  "name": "Munim — AI Financial & GST Co-Pilot",
+  "short_name": "Munim",
+  "description": "Voice-first Indian SMB bill verification, GSTR-3B ITC shield, receivables follow-up, and vectorless advisor.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5EFE6",
+  "theme_color": "#14532D",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

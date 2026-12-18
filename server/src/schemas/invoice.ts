@@ -36,6 +36,19 @@ export interface RiskVerdict {
   summary: string;
 }
 
+export interface FinancialExposureSummary {
+  duplicateExposurePaise: number;
+  duplicateExposureFormatted: string;
+  blockedItcPaise: number;
+  blockedItcFormatted: string;
+  overchargePaise: number;
+  overchargeFormatted: string;
+  totalAtRiskPaise: number;
+  totalAtRiskFormatted: string;
+  eligibleItcPaise: number;
+  eligibleItcFormatted: string;
+}
+
 export interface TriageResult {
   mode: 'decisions_api' | 'fallback_skipped';
   docType: 'gst_tax_invoice' | 'kacha_bill' | 'credit_note' | 'purchase_order' | 'not_a_bill' | 'unknown';
@@ -205,6 +218,7 @@ export interface InvoiceRecord {
   };
   checks: CheckResult[];
   verdict: RiskVerdict;
+  exposure?: FinancialExposureSummary;
   explanation: ExplanationPayload;
   decisionNote?: string;
   duplicateOverrideReason?: string;
@@ -260,6 +274,7 @@ export function toInvoiceDto(rec: InvoiceRecord): InvoiceRecord {
     extractionMeta: rec.extractionMeta,
     checks: rec.checks,
     verdict: rec.verdict,
+    ...(rec.exposure ? { exposure: rec.exposure } : {}),
     explanation: rec.explanation,
     ...(rec.decisionNote ? { decisionNote: rec.decisionNote } : {}),
     ...(rec.duplicateOverrideReason ? { duplicateOverrideReason: rec.duplicateOverrideReason } : {}),

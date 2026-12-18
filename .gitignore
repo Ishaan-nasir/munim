@@ -39,6 +39,11 @@ ENV/
 .mypy_cache/
 .ruff_cache/
 
+# Build caches
+android/apk-shell/.build/
+android/.gradle/
+android/app/build/
+
 # Logs & temporary files
 *.log
 logs/

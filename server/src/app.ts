@@ -17,6 +17,7 @@ import {
   buildHelmetMiddleware,
   requireClientHeaderOnBrowserPost,
 } from './middleware/security.js';
+import { buildAdvisorRouter } from './routes/advisor.js';
 import { buildInvoicesRouter } from './routes/invoices.js';
 import { buildSamplesRouter } from './routes/samples.js';
 import { buildVoiceRouter } from './routes/voice.js';
@@ -51,6 +52,7 @@ export function createApp() {
   app.use('/api/invoices', buildInvoicesRouter());
   app.use('/api/voice', buildVoiceRouter());
   app.use('/api/samples', buildSamplesRouter());
+  app.use('/api/advisor', buildAdvisorRouter());
 
   // Serve built React/Vite SPA on the same origin in Cloud Run / built local runs
   const webDistDir = path.join(env.repoRoot, 'web', 'dist');

@@ -18,3 +18,5 @@ web/dist/
 docs/media/*.py
 .taste-skill/
 landing/
+android/apk-shell/.build/
+android/app/build/

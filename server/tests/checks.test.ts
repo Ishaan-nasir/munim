@@ -18,11 +18,13 @@ import {
 import { checkSupplierAnomaly } from '../src/checks/anomaly.js';
 import { checkArithmetic } from '../src/checks/arithmetic.js';
 import { renderDeterministicExplanation } from '../src/checks/deterministic-explain.js';
-import {
-  buildDuplicateKey,
-  normaliseInvoiceNumber,
-} from '../src/checks/duplicate-key.js';
+import { checkInvoiceDateSanity, parseIndianDateUtcMs } from '../src/checks/dates.js';
+import { buildDuplicateKey, normaliseInvoiceNumber } from '../src/checks/duplicate-key.js';
+import { computeFinancialExposure } from '../src/checks/exposure.js';
+import { computeMsmeInterestPaise, computeTrappedGstPaise } from '../src/advisor/insights-engine.js';
+import { buildWorkspaceTreeIndex, walkTreeForQuery } from '../src/advisor/tree-index.js';
 import { checkGstRules } from '../src/checks/gst-rules.js';
+import { checkVendorGstinConsistency } from '../src/checks/gstin-registry.js';
 import {
   checkGstinValidity,
   computeGstinCheckDigit,
@@ -256,5 +258,129 @@ describe('End-to-end verdict, numeralGuard & deterministic fallback explanation'
     ];
     expect(verifyExplanationNumerals(exp.en, corpus).ok).toBe(true);
     expect(verifyExplanationNumerals('Pay ₹9,99,999 immediately!', corpus).ok).toBe(false);
+  });
+
+  it('computes non-double-counted BigInt paise exposure and blocked/eligible ITC', () => {
+    const cleanOut = runAllVerificationChecks({
+      extracted: makeValidIntraInvoice(),
+      triage: CLEAN_TRIAGE,
+      duplicateMatch: null,
+      priorApprovedPaise: [],
+    });
+    expect(cleanOut.exposure.totalAtRiskPaise).toBe(0);
+    expect(cleanOut.exposure.eligibleItcPaise).toBe(756000);
+    expect(cleanOut.exposure.blockedItcPaise).toBe(0);
+
+    const badCheck = VALID_DELHI_GSTIN[14] === '3' ? '4' : '3';
+    const trapOut = runAllVerificationChecks({
+      extracted: makeValidIntraInvoice({ supplierGstin: VALID_DELHI_GSTIN.slice(0, 14) + badCheck }),
+      triage: CLEAN_TRIAGE,
+      duplicateMatch: {
+        existingInvoiceId: 'inv_prev_01',
+        existingInvoiceNumber: 'INV-2026-0418',
+        existingStatus: 'APPROVED',
+        existingDate: '2026-12-14',
+      },
+      priorApprovedPaise: [],
+    });
+    expect(trapOut.exposure.duplicateExposurePaise).toBe(4956000);
+    expect(trapOut.exposure.blockedItcPaise).toBe(756000);
+    expect(trapOut.exposure.totalAtRiskPaise).toBe(4956000);
+    expect(trapOut.exposure.eligibleItcPaise).toBe(0);
+
+    const customExp = computeFinancialExposure({
+      docFamily: 'gst_tax_invoice',
+      checks: [
+        { check: 'gstin_checksum', pass: false, severity: 'HIGH', detail: 'bad' },
+        { check: 'line_and_total_arithmetic', pass: false, severity: 'HIGH', detail: 'bad' },
+      ],
+      subtotalPaise: 1000000n,
+      taxTotalPaise: 180000n,
+      grandTotalPaise: 1280000n,
+    });
+    expect(customExp.blockedItcPaise).toBe(180000);
+    expect(customExp.overchargePaise).toBe(100000);
+    expect(customExp.totalAtRiskPaise).toBe(280000);
+  });
+
+  it('detects vendor-GSTIN conflicts across persistent workspace history (Layer 2)', () => {
+    const prior = [
+      {
+        id: 'inv_1',
+        workspaceId: 'ws',
+        sourceLabel: 's1',
+        contentSha256: 'h1',
+        duplicateKey: 'k1',
+        docFamily: 'gst_tax_invoice' as const,
+        status: 'APPROVED' as const,
+        supplierName: 'Shree Balaji Traders',
+        supplierGstin: VALID_DELHI_GSTIN,
+        buyerGstin: VALID_MH_BUYER,
+        invoiceNumberRaw: 'INV-101',
+        invoiceNumberNorm: 'inv101',
+        invoiceDate: '2026-12-10',
+        grandTotalPaise: 4956000,
+        grandTotalFormatted: '₹49,560',
+        extracted: makeValidIntraInvoice(),
+        triage: CLEAN_TRIAGE,
+        extractionMeta: { modelUsed: 'gemini-4-hydrogen', escalated: false, durationMs: 10 },
+        checks: [],
+        verdict: { tier: 'LOW' as const, score: 0, failedHighCount: 0, failedMediumCount: 0, summary: 'ok' },
+        explanation: { hi: 'ok', en: 'ok', source: 'deterministic_fallback' as const },
+        createdAt: '2026-12-10T00:00:00Z',
+      },
+    ];
+
+    const conflict = checkVendorGstinConsistency('Shree Balaji Traders', VALID_MH_BUYER, prior);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.pass).toBe(false);
+    expect(conflict?.severity).toBe('HIGH');
+    expect(conflict?.meta?.status).toBe('VENDOR_GSTIN_CHANGED');
+  });
+
+  it('validates Indian date formats, MSMED s.16 compound interest, and 5-branch vectorless tree recall', () => {
+    expect(parseIndianDateUtcMs('14-Dec-26')).not.toBeNull();
+    expect(parseIndianDateUtcMs('04/08/2026 03:05 PM [26Kms]')).not.toBeNull();
+
+    const preGst = checkInvoiceDateSanity('2016-05-01', 'gst_tax_invoice');
+    expect(preGst.pass).toBe(false);
+    expect(preGst.severity).toBe('HIGH');
+
+    const msmeInterest = computeMsmeInterestPaise(6_850_000n, 18);
+    expect(msmeInterest).toBe(68406n);
+
+    const trapped = computeTrappedGstPaise(6_850_000n);
+    expect(trapped).toBe(1_044_915n);
+
+    const tree = buildWorkspaceTreeIndex(
+      [],
+      [],
+      [],
+      [
+        {
+          id: 'b_1',
+          workspaceId: 'ws',
+          text: 'Review ceiling ₹25,000 before releasing payout',
+          category: 'rule',
+          createdAt: '2026-12-10T00:00:00Z',
+        },
+      ],
+      [
+        {
+          id: 'c_1',
+          workspaceId: 'ws',
+          title: 'Sharma Hardware Overdue Follow-Up',
+          starred: true,
+          summaryNote: 'Discussed ₹68,500 overdue invoice SAL/26-27/088',
+          messages: [],
+          createdAt: '2026-12-16T00:00:00Z',
+          updatedAt: '2026-12-16T00:00:00Z',
+        },
+      ],
+    );
+    expect(tree.branchCounts.companyBrain).toBe(1);
+    expect(tree.branchCounts.pastChats).toBe(1);
+    const walked = walkTreeForQuery(tree, 'What did we discuss in previous chat about Sharma?');
+    expect(walked[0]?.branch).toBe('past_chats');
   });
 });
