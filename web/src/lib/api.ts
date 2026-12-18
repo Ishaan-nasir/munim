@@ -586,7 +586,7 @@ export async function askAdvisor(
   question: string,
   options?: { activeInvoiceId?: string; chatId?: string },
 ): Promise<AdvisorAnswer> {
-  const res = await fetch('/api/advisor/ask', {
+  const res = await apiFetch('/api/advisor/ask', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -599,12 +599,12 @@ export async function askAdvisor(
 }
 
 export async function fetchChats(): Promise<{ items: ChatSummaryItem[] }> {
-  const res = await fetch('/api/advisor/chats', { headers: baseHeaders() });
+  const res = await apiFetch('/api/advisor/chats', { headers: baseHeaders() });
   return parseJsonOrThrow<{ items: ChatSummaryItem[] }>(res);
 }
 
 export async function createNewChat(title?: string): Promise<{ chat: ChatSessionDetail }> {
-  const res = await fetch('/api/advisor/chats', {
+  const res = await apiFetch('/api/advisor/chats', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify(title ? { title } : {}),
@@ -613,14 +613,14 @@ export async function createNewChat(title?: string): Promise<{ chat: ChatSession
 }
 
 export async function fetchChatById(chatId: string): Promise<{ chat: ChatSessionDetail }> {
-  const res = await fetch(`/api/advisor/chats/${encodeURIComponent(chatId)}`, {
+  const res = await apiFetch(`/api/advisor/chats/${encodeURIComponent(chatId)}`, {
     headers: baseHeaders(),
   });
   return parseJsonOrThrow<{ chat: ChatSessionDetail }>(res);
 }
 
 export async function toggleStarChat(chatId: string): Promise<{ chat: ChatSessionDetail }> {
-  const res = await fetch(`/api/advisor/chats/${encodeURIComponent(chatId)}/star`, {
+  const res = await apiFetch(`/api/advisor/chats/${encodeURIComponent(chatId)}/star`, {
     method: 'POST',
     headers: baseHeaders(true),
     body: '{}',
@@ -641,7 +641,7 @@ export async function saveVoiceTranscript(input: {
     reminderDraft?: PaymentReminderDraft;
   }>;
 }): Promise<{ chat: ChatSessionDetail }> {
-  const res = await fetch('/api/advisor/chats/voice-transcript', {
+  const res = await apiFetch('/api/advisor/chats/voice-transcript', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify(input),
@@ -664,7 +664,7 @@ export async function ingestDocument(input: {
   const form = new FormData();
   form.append('file', input.file);
   if (input.hint) form.append('hint', input.hint);
-  const res = await fetch('/api/ingest/document', {
+  const res = await apiFetch('/api/ingest/document', {
     method: 'POST',
     headers: baseHeaders(false),
     body: form,
@@ -689,14 +689,14 @@ export async function importRegisterCsv(input: {
     const form = new FormData();
     form.append('file', input.file);
     if (input.kind) form.append('kind', input.kind);
-    const res = await fetch('/api/ingest/csv', {
+    const res = await apiFetch('/api/ingest/csv', {
       method: 'POST',
       headers: baseHeaders(false),
       body: form,
     });
     return parseJsonOrThrow(res);
   }
-  const res = await fetch('/api/ingest/csv', {
+  const res = await apiFetch('/api/ingest/csv', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -711,7 +711,7 @@ export async function setItcDecision(
   invoiceId: string,
   decision: 'KEEP' | 'REVERSE',
 ): Promise<{ ok: boolean; summary: WorkspaceSummary }> {
-  const res = await fetch('/api/advisor/gst/itc-decision', {
+  const res = await apiFetch('/api/advisor/gst/itc-decision', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({ invoiceId, decision }),
@@ -722,7 +722,7 @@ export async function setItcDecision(
 export async function markReceivablePaid(
   receivableId: string,
 ): Promise<{ ok: boolean; summary: WorkspaceSummary }> {
-  const res = await fetch(`/api/advisor/receivables/${encodeURIComponent(receivableId)}/mark-paid`, {
+  const res = await apiFetch(`/api/advisor/receivables/${encodeURIComponent(receivableId)}/mark-paid`, {
     method: 'POST',
     headers: baseHeaders(true),
     body: '{}',
@@ -734,7 +734,7 @@ export async function draftPaymentReminder(
   receivableId: string,
   tone: 'friendly' | 'firm' | 'final' = 'friendly',
 ): Promise<{ draft: PaymentReminderDraft }> {
-  const res = await fetch(
+  const res = await apiFetch(
     `/api/advisor/receivables/${encodeURIComponent(receivableId)}/draft-reminder`,
     {
       method: 'POST',
@@ -750,7 +750,7 @@ export async function logReminderSent(
   channel: 'email' | 'whatsapp' | 'copy',
   subject: string,
 ): Promise<{ ok: boolean; sentAt: string }> {
-  const res = await fetch(
+  const res = await apiFetch(
     `/api/advisor/receivables/${encodeURIComponent(receivableId)}/log-reminder`,
     {
       method: 'POST',
@@ -765,7 +765,7 @@ export async function addBrainFact(
   text: string,
   category: 'rule' | 'udyam' | 'ca' | 'vendor' | 'general' = 'rule',
 ): Promise<{ ok: boolean; fact: BrainFact; summary: WorkspaceSummary }> {
-  const res = await fetch('/api/advisor/brain', {
+  const res = await apiFetch('/api/advisor/brain', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({ text, category }),
@@ -786,7 +786,7 @@ export async function analyzeBill(input: {
     const form = new FormData();
     form.append('file', input.file);
     if (input.forceReanalyze) form.append('forceReanalyze', 'true');
-    const res = await fetch('/api/invoices/analyze', {
+    const res = await apiFetch('/api/invoices/analyze', {
       method: 'POST',
       headers: baseHeaders(false),
       body: form,
@@ -794,7 +794,7 @@ export async function analyzeBill(input: {
     return parseJsonOrThrow<{ invoice: InvoiceRecord; replayedFromHash: boolean }>(res);
   }
 
-  const res = await fetch('/api/invoices/analyze', {
+  const res = await apiFetch('/api/invoices/analyze', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -811,7 +811,7 @@ export async function submitDecision(
   note?: string,
   duplicateOverrideReason?: string,
 ): Promise<{ invoice: InvoiceRecord }> {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/decision`, {
+  const res = await apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/decision`, {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -824,7 +824,7 @@ export async function submitDecision(
 }
 
 export async function seedDemoBaseline(reset = true): Promise<{ ok: boolean; seededCount: number }> {
-  const res = await fetch('/api/samples/seed', {
+  const res = await apiFetch('/api/samples/seed', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({ reset }),
@@ -833,7 +833,7 @@ export async function seedDemoBaseline(reset = true): Promise<{ ok: boolean; see
 }
 
 export async function fetchInvoiceVerdict(invoiceId: string): Promise<Record<string, unknown>> {
-  const res = await fetch(`/api/invoices/${encodeURIComponent(invoiceId)}/verdict`, {
+  const res = await apiFetch(`/api/invoices/${encodeURIComponent(invoiceId)}/verdict`, {
     headers: baseHeaders(),
   });
   return parseJsonOrThrow<Record<string, unknown>>(res);
@@ -852,7 +852,7 @@ export async function mintVoiceSession(
   tools: unknown[];
   activeInvoiceId: string | null;
 }> {
-  const res = await fetch('/api/voice/session', {
+  const res = await apiFetch('/api/voice/session', {
     method: 'POST',
     headers: baseHeaders(true),
     body: JSON.stringify({
@@ -886,7 +886,7 @@ export async function sendFallbackVoiceTurn(input: {
     form.append('audio', input.audioBlob, 'voice.webm');
     if (input.invoiceId) form.append('invoiceId', input.invoiceId);
     if (input.voiceId) form.append('voiceId', input.voiceId);
-    const res = await fetch('/api/voice/turn', {
+    const res = await apiFetch('/api/voice/turn', {
       method: 'POST',
       headers: baseHeaders(false),
       body: form,

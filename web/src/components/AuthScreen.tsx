@@ -5,7 +5,7 @@
  * - Supports email/password sign-in, creating a brand-new isolated business workspace
  *   (with server-side GSTIN validation), or 1-tap Demo Business sign-in.
  */
-import { ArrowRight, Building2, Lock, Sparkles } from 'lucide-react';
+import { ArrowRight, Building2, Lock } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import {
   type AuthMeResponse,
@@ -72,33 +72,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
       <div className="w-full max-w-md rounded-3xl border border-[#DFD5C2] bg-[#FBF8F3] p-6 shadow-sm sm:p-8">
         <div className="flex flex-col items-center text-center">
           <MunimMark size={52} />
-          <h1 className="mt-4 text-2xl font-bold tracking-tight text-[#14532D]">Munim</h1>
+          <h1 className="font-display mt-4 text-3xl font-semibold text-[#14532D]">Munim</h1>
           <p className="mt-1 text-xs text-[#5D574C]">
-            Voice-First Indian Business Co-Pilot · Check bills, GST &amp; dues before you pay
+            Voice-first Indian business ledger · Verify bills, GST &amp; dues before payout
           </p>
         </div>
 
-        {/* Quick 1-Tap Demo Business Entry */}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleDemoLogin()}
-          className="mt-6 flex w-full items-center justify-between rounded-2xl bg-[#14532D] px-4 py-3 text-left text-sm font-semibold text-[#F5EFE6] shadow-xs transition-colors hover:bg-[#1B5E3A] disabled:opacity-50"
-        >
-          <span className="flex items-center gap-2.5">
-            <Sparkles className="h-4 w-4 text-[#C9A55C]" />
-            <span>Continue with Demo Business (Kamal Hardware)</span>
-          </span>
-          <ArrowRight className="h-4 w-4 shrink-0" />
-        </button>
-
-        <div className="my-5 flex items-center gap-3 text-[11px] font-medium text-[#756F63]">
-          <span className="h-px flex-1 bg-[#E4DBCA]" />
-          <span>OR SIGN IN TO YOUR OWN WORKSPACE</span>
-          <span className="h-px flex-1 bg-[#E4DBCA]" />
-        </div>
-
-        <div className="mb-4 grid grid-cols-2 rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] p-1 text-xs font-semibold">
+        <div className="mt-6 mb-4 grid grid-cols-2 rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] p-1 text-xs font-semibold">
           <button
             type="button"
             onClick={() => {
@@ -126,7 +106,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-xl border border-[#F5C6C3] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#C2352B]">
+          <div className="mb-4 rounded-xl border border-[#F5C6C3] bg-[#FEF2F2] px-3 py-2 text-xs font-medium text-[#B3261E]">
             {error}
           </div>
         )}
@@ -139,6 +119,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <input
                   type="text"
                   required
+                  autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Rajesh Verma"
@@ -154,6 +135,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                   <input
                     type="text"
                     required
+                    autoComplete="organization"
                     value={businessName}
                     onChange={(e) => setBusinessName(e.target.value)}
                     placeholder="Verma Industrial Supplies"
@@ -182,6 +164,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             <input
               type="email"
               required
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="owner@business.in"
@@ -198,6 +181,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <input
                 type="password"
                 required
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 minLength={mode === 'register' ? 8 : 1}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -210,7 +194,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-xl border border-[#14532D] bg-[#E8F2EC] py-2.5 text-sm font-semibold text-[#14532D] hover:bg-[#DCECE2] disabled:opacity-50"
+            className="w-full rounded-xl bg-[#14532D] py-2.5 text-sm font-semibold text-[#F5EFE6] transition-colors hover:bg-[#1B5E3A] disabled:opacity-50"
           >
             {busy
               ? 'Please wait…'
@@ -219,6 +203,22 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 : 'Create Workspace & Start'}
           </button>
         </form>
+
+        <div className="my-5 flex items-center gap-3 text-[11px] font-medium text-[#756F63]">
+          <span className="h-px flex-1 bg-[#E4DBCA]" />
+          <span>or explore sandbox</span>
+          <span className="h-px flex-1 bg-[#E4DBCA]" />
+        </div>
+
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void handleDemoLogin()}
+          className="flex w-full items-center justify-between rounded-2xl border border-[#14532D]/40 bg-[#E8F2EC] px-4 py-2.5 text-left text-xs font-semibold text-[#14532D] transition-colors hover:bg-[#DCECE2] disabled:opacity-50"
+        >
+          <span>Open shared demo sandbox (Kamal Hardware)</span>
+          <ArrowRight className="h-4 w-4 shrink-0" />
+        </button>
       </div>
     </div>
   );

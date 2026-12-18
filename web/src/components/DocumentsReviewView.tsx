@@ -10,13 +10,15 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  FileSpreadsheet,
   FileWarning,
   Layers,
   Lock,
   Menu,
+  MessageSquareText,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Upload,
   XCircle,
 } from 'lucide-react';
@@ -32,6 +34,7 @@ interface DocumentsReviewViewProps {
   batchProgress?: string | null;
   submittingDecision: boolean;
   onUploadFiles: (files: FileList) => Promise<void>;
+  onImportCsv?: (file: File) => Promise<void>;
   onRunSample: (sampleId: string) => Promise<void>;
   onRunBatchSamples: () => Promise<void>;
   onDecision: (
@@ -44,13 +47,13 @@ interface DocumentsReviewViewProps {
 }
 
 const CHECK_LABELS: Record<string, string> = {
-  gstin_checksum: 'Layer 1 · GSTIN Format & Mod-36 Checksum',
-  gstin_registry: 'Layer 2/3 · Vendor Memory & Live GSTN Registry',
-  line_and_total_arithmetic: 'Line-Item & Grand Total Math (BigInt Paise)',
+  gstin_checksum: 'GSTIN Format & Check Digit',
+  gstin_registry: 'Vendor Memory & GSTN Registry',
+  line_and_total_arithmetic: 'Line-Item & Grand Total Math',
   gst_rate_and_split: 'GST Slab & CGST/SGST vs IGST Rules',
   duplicate_invoice: 'FY-Aware Duplicate Invoice Lookup',
   amount_in_words: 'Indian Lakh/Crore Amount-in-Words',
-  supplier_amount_anomaly: 'Supplier Historical Range Anomaly',
+  supplier_amount_anomaly: 'Supplier Historical Range Check',
   date_sanity: 'GST-Era Invoice Date Sanity',
   tds_threshold_advisory: 'TDS Sec 194C / 194J Threshold Advisory',
   document_kind: 'Document Type Guard (PO Decoy)',
@@ -66,6 +69,7 @@ export function DocumentsReviewView({
   batchProgress,
   submittingDecision,
   onUploadFiles,
+  onImportCsv,
   onRunSample,
   onRunBatchSamples,
   onDecision,
@@ -76,8 +80,11 @@ export function DocumentsReviewView({
   const [note, setNote] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [filter, setFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'HIGH'>('ALL');
+  const [samplesOpen, setSamplesOpen] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
+  const csvRef = useRef<HTMLInputElement | null>(null);
 
   const filtered = invoices.filter((i) => {
     if (filter === 'PENDING_APPROVAL') return i.status === 'PENDING_APPROVAL';
@@ -94,28 +101,25 @@ export function DocumentsReviewView({
     : null;
 
   const isDuplicateFail = Boolean(duplicateCheck);
+  const blockedItcPaise = activeInvoice?.exposure?.blockedItcPaise ?? 0;
+  const riskPaise = activeInvoice?.exposure?.totalAtRiskPaise ?? 0;
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
-      <header className="flex items-center justify-between border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#14532D]">
-              Documents &amp; Fraud Shield
-            </div>
-            <h1 className="text-base font-bold text-[#161B17]">Supplier Bill Verification</h1>
-          </div>
+          <h1 className="font-display truncate text-lg font-semibold text-[#161B17]">Bills</h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <input
             ref={cameraRef}
             type="file"
@@ -138,56 +142,107 @@ export function DocumentsReviewView({
               e.target.value = '';
             }}
           />
+          {onImportCsv && (
+            <input
+              ref={csvRef}
+              type="file"
+              accept=".csv,text/csv,text/comma-separated-values"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  setImportingCsv(true);
+                  void onImportCsv(file).finally(() => setImportingCsv(false));
+                }
+                e.target.value = '';
+              }}
+            />
+          )}
           <button
             type="button"
             disabled={analyzing}
             onClick={() => cameraRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D8CEBB] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
+            title="Snap bill photo"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D8CEBB] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
           >
             <Camera className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Snap bill</span>
+            <span className="hidden sm:inline">Snap</span>
           </button>
+          {onImportCsv && (
+            <button
+              type="button"
+              disabled={analyzing || importingCsv}
+              onClick={() => csvRef.current?.click()}
+              title="Import Tally or Zoho CSV register"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D8CEBB] bg-[#F5EFE6] px-2.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#EAE1D0] disabled:opacity-50"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span>{importingCsv ? 'Importing…' : 'CSV'}</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={analyzing}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A] disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A] disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" />
-            {analyzing ? batchProgress || 'Analyzing…' : 'Upload / Batch'}
+            <span>{analyzing ? batchProgress || 'Checking…' : 'Upload'}</span>
           </button>
         </div>
       </header>
 
-      {/* Quick Demo Samples Strip */}
-      <div className="flex items-center gap-2 overflow-x-auto border-b border-[#E8E0D0] bg-[#FAF6EE] px-4 py-2 sm:px-6">
-        <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-[#6B6559]">
-          Demo traps:
-        </span>
-        <button
-          type="button"
-          disabled={analyzing}
-          onClick={() => void onRunBatchSamples()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#14532D]/30 bg-[#E6F2EA] px-2.5 py-1 text-[11px] font-semibold text-[#14532D] hover:bg-[#D5EAD9]"
-        >
-          <Layers className="h-3 w-3" />
-          Drop 3-Bill Batch
-        </button>
-        {samples.slice(0, 5).map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            disabled={analyzing}
-            onClick={() => void onRunSample(s.id)}
-            className="shrink-0 rounded-full border border-[#DFD5C2] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D]"
-          >
-            {s.label || s.title || s.id}
-          </button>
-        ))}
+      {/* Clean Wrapped Sample Bills Tray */}
+      <div className="border-b border-[#E8E0D0] bg-[#FAF6EE] px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={analyzing}
+              onClick={() => void onRunBatchSamples()}
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14532D]/30 bg-[#E6F2EA] px-3 py-1 text-[11px] font-semibold text-[#14532D] hover:bg-[#D5EAD9] disabled:opacity-50"
+            >
+              <Layers className="h-3 w-3" />
+              Run 3-bill batch
+            </button>
+            <button
+              type="button"
+              onClick={() => setSamplesOpen((v) => !v)}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-[#DFD5C2] bg-[#FFFFFF] px-3 py-1 text-[11px] font-medium text-[#3D4840] hover:border-[#14532D]"
+            >
+              <span>Sample bills ({samples.length})</span>
+              <ChevronDown
+                className={`h-3 w-3 transition-transform ${samplesOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          </div>
+          <span className="hidden text-[11px] text-[#6B6559] sm:inline">
+            Upload any PDF, photo, or CSV register to verify before payout
+          </span>
+        </div>
+
+        {samplesOpen && (
+          <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
+            {samples.slice(0, 6).map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                disabled={analyzing}
+                onClick={() => {
+                  setSamplesOpen(false);
+                  void onRunSample(s.id);
+                }}
+                className="rounded-full border border-[#DFD5C2] bg-[#FFFFFF] px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D] disabled:opacity-50"
+              >
+                {s.label || s.title || s.id}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Main Split Workspace */}
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-4 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Left: Bill Ledger List */}
           <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-3 lg:col-span-4">
@@ -232,13 +287,13 @@ export function DocumentsReviewView({
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="font-mono-tabular text-xs font-bold text-[#161B17]">
+                      <div className="tabular-nums text-xs font-bold text-[#161B17]">
                         {inv.grandTotalFormatted}
                       </div>
                       <div
                         className={`text-[10px] font-bold ${
                           inv.verdict.tier === 'HIGH'
-                            ? 'text-[#C2352B]'
+                            ? 'text-[#B3261E]'
                             : inv.verdict.tier === 'MEDIUM'
                               ? 'text-[#B45309]'
                               : 'text-[#15803D]'
@@ -257,7 +312,7 @@ export function DocumentsReviewView({
           <div className="lg:col-span-8">
             {!activeInvoice ? (
               <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-8 text-center text-sm text-[#6B6559]">
-                Select any bill or tap <strong>Drop 3-Bill Batch</strong> above to inspect its BigInt verification report.
+                Select any bill to inspect its verification report.
               </div>
             ) : (
               <div className="space-y-4">
@@ -274,22 +329,26 @@ export function DocumentsReviewView({
                   >
                     <div className="flex items-center gap-3">
                       {activeInvoice.verdict.tier === 'HIGH' ? (
-                        <ShieldAlert className="h-6 w-6 text-[#C2352B]" />
+                        <ShieldAlert className="h-6 w-6 shrink-0 text-[#B3261E]" />
                       ) : activeInvoice.verdict.tier === 'MEDIUM' ? (
-                        <FileWarning className="h-6 w-6 text-[#B45309]" />
+                        <FileWarning className="h-6 w-6 shrink-0 text-[#B45309]" />
                       ) : (
-                        <ShieldCheck className="h-6 w-6 text-[#15803D]" />
+                        <ShieldCheck className="h-6 w-6 shrink-0 text-[#15803D]" />
                       )}
                       <div>
                         <div className="text-[11px] font-bold uppercase tracking-wider text-[#5D574C]">
                           {activeInvoice.verdict.tier} RISK · SCORE {activeInvoice.verdict.score}/100
                         </div>
                         <div className="text-base font-bold text-[#161B17]">
-                          {activeInvoice.verdict.tier === 'HIGH'
-                            ? 'Hold payment — fraud or compliance red flag'
-                            : activeInvoice.verdict.tier === 'MEDIUM'
-                              ? 'Review caution before releasing payout'
-                              : 'All deterministic checks passed — Safe to pay'}
+                          {activeInvoice.status === 'APPROVED'
+                            ? 'Approved — recorded in ledger'
+                            : activeInvoice.status === 'REJECTED'
+                              ? 'Rejected — payment held'
+                              : activeInvoice.verdict.tier === 'HIGH'
+                                ? 'Hold payment — compliance or fraud flag'
+                                : activeInvoice.verdict.tier === 'MEDIUM'
+                                  ? 'Review caution before releasing payout'
+                                  : 'All checks passed — Ready to approve'}
                         </div>
                       </div>
                     </div>
@@ -297,9 +356,9 @@ export function DocumentsReviewView({
                     <button
                       type="button"
                       onClick={() => onAskAboutInvoice(activeInvoice)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6]"
+                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A]"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <MessageSquareText className="h-3.5 w-3.5" />
                       Ask Munim
                     </button>
                   </div>
@@ -307,32 +366,34 @@ export function DocumentsReviewView({
                   {/* Exposure Strip: Rupees at Risk + Blocked ITC + Eligible ITC */}
                   <div className="grid grid-cols-3 gap-2 border-b border-[#EAE1D0] bg-[#FAF6EE] px-5 py-3">
                     <div>
-                      <div className="text-[10px] font-semibold uppercase text-[#6B6559]">
+                      <div className="text-[11px] font-semibold text-[#6B6559]">
                         Rupees at Risk
                       </div>
                       <div
-                        className={`font-mono-tabular text-sm font-bold ${
-                          (activeInvoice.exposure?.totalAtRiskPaise ?? 0) > 0
-                            ? 'text-[#C2352B]'
-                            : 'text-[#15803D]'
+                        className={`tabular-nums text-sm font-bold ${
+                          riskPaise > 0 ? 'text-[#B3261E]' : 'text-[#15803D]'
                         }`}
                       >
                         {activeInvoice.exposure?.totalAtRiskFormatted ?? '₹0'}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] font-semibold uppercase text-[#6B6559]">
+                      <div className="text-[11px] font-semibold text-[#6B6559]">
                         Blocked ITC
                       </div>
-                      <div className="font-mono-tabular text-sm font-bold text-[#C2352B]">
+                      <div
+                        className={`tabular-nums text-sm font-bold ${
+                          blockedItcPaise > 0 ? 'text-[#B3261E]' : 'text-[#5D574C]'
+                        }`}
+                      >
                         {activeInvoice.exposure?.blockedItcFormatted ?? '₹0'}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] font-semibold uppercase text-[#6B6559]">
+                      <div className="text-[11px] font-semibold text-[#6B6559]">
                         Eligible ITC
                       </div>
-                      <div className="font-mono-tabular text-sm font-bold text-[#15803D]">
+                      <div className="tabular-nums text-sm font-bold text-[#15803D]">
                         {activeInvoice.exposure?.eligibleItcFormatted ?? '₹0'}
                       </div>
                     </div>
@@ -424,7 +485,7 @@ export function DocumentsReviewView({
                       </div>
                       <div>
                         <div className="text-[11px] text-[#6B6559]">Grand Total</div>
-                        <div className="font-mono-tabular text-sm font-bold text-[#14532D]">
+                        <div className="tabular-nums text-sm font-bold text-[#14532D]">
                           {activeInvoice.grandTotalFormatted}
                         </div>
                       </div>
@@ -470,8 +531,8 @@ export function DocumentsReviewView({
 
                   {/* Deterministic Code Check List */}
                   <div className="px-5 py-4">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#6B6559]">
-                      Deterministic Checks (Zero LLM Math)
+                    <h3 className="text-xs font-bold text-[#3D4840]">
+                      Verification Checks
                     </h3>
                     <ul className="mt-2.5 divide-y divide-[#EAE1D0] rounded-xl border border-[#DFD5C2] bg-[#FFFFFF]">
                       {activeInvoice.checks.map((c) => (

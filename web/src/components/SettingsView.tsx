@@ -181,31 +181,26 @@ export function SettingsView({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
-      <header className="flex items-center justify-between border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#14532D]">
-              Account &amp; Workspace
-            </div>
-            <h1 className="text-base font-bold text-[#161B17]">Business Profile &amp; Settings</h1>
-          </div>
+          <h1 className="font-display truncate text-lg font-semibold text-[#161B17]">Settings</h1>
         </div>
 
         <button
           type="button"
           onClick={() => void onLogout()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] px-3 py-1.5 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] px-3 py-1.5 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
         >
           <LogOut className="h-3.5 w-3.5 text-[#5D574C]" />
-          Sign out
+          <span>Sign out</span>
         </button>
       </header>
 

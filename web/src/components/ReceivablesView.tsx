@@ -5,7 +5,7 @@
  *   MSMED Act s.16 late-payment interest (3x RBI Bank Rate) computed in exact `BigInt` paise.
  * - Lets owner compose/send Friendly/Firm/Final reminders or record Mark Paid in Firestore.
  */
-import { CheckCircle2, Mail, Menu, Sparkles } from 'lucide-react';
+import { CheckCircle2, Mail, Menu, MessageSquareText } from 'lucide-react';
 import { useState } from 'react';
 import {
   draftPaymentReminder,
@@ -34,6 +34,10 @@ export function ReceivablesView({
   const [activeDraft, setActiveDraft] = useState<PaymentReminderDraft | null>(null);
 
   const rec = summary?.receivablesSummary;
+  const isNonZeroInr = (val?: string) => Boolean(val && val !== '₹0' && val !== '₹0.00');
+  const hasOverdue = (rec?.overdueCount ?? 0) > 0 && isNonZeroInr(rec?.overdueTotalFormatted);
+  const hasMsmeInterest = isNonZeroInr(rec?.totalMsmeInterestFormatted);
+  const hasTrappedGst = isNonZeroInr(rec?.totalTrappedGstFormatted);
 
   const handleDraft = async (id: string, tone: 'friendly' | 'firm' | 'final' = 'firm') => {
     setBusyId(id);
@@ -60,65 +64,72 @@ export function ReceivablesView({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
-      <header className="flex items-center justify-between border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-3">
+      <header className="flex items-center justify-between gap-2 border-b border-[#E4DBCA] bg-[#FBF8F3] px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F5EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#14532D]">
-              Collections &amp; MSME Act s.16
-            </div>
-            <h1 className="text-base font-bold text-[#161B17]">Customer Receivables &amp; Follow-Up</h1>
-          </div>
+          <h1 className="font-display truncate text-lg font-semibold text-[#161B17]">Receivables</h1>
         </div>
 
         <button
           type="button"
           onClick={() => onAskMunim("Who hasn't paid their bills yet and what MSME interest applies?")}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6]"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#14532D] px-3 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#1B5E3A]"
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          Voice Follow-up
+          <MessageSquareText className="h-3.5 w-3.5" />
+          <span>Follow up</span>
         </button>
       </header>
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-5xl space-y-5">
           {/* Statutory Metrics */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] p-3.5">
-              <div className="text-[10px] font-bold uppercase text-[#C2352B]">Overdue Dues</div>
-              <div className="font-mono-tabular mt-1 text-xl font-bold text-[#C2352B]">
+            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4">
+              <div className="text-xs font-medium text-[#5D574C]">Overdue Dues</div>
+              <div
+                className={`tabular-nums mt-1.5 text-xl font-bold ${
+                  hasOverdue ? 'text-[#B3261E]' : 'text-[#161B17]'
+                }`}
+              >
                 {rec?.overdueTotalFormatted ?? '₹0'}
               </div>
-              <div className="text-[11px] text-[#5D574C]">{rec?.overdueCount ?? 0} overdue parties</div>
+              <div className="mt-0.5 text-[11px] text-[#6B6559]">{rec?.overdueCount ?? 0} overdue parties</div>
             </div>
-            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-3.5">
-              <div className="text-[10px] font-bold uppercase text-[#14532D]">MSMED s.16 Interest</div>
-              <div className="font-mono-tabular mt-1 text-xl font-bold text-[#14532D]">
+            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4">
+              <div className="text-xs font-medium text-[#5D574C]">MSME s.16 Interest</div>
+              <div
+                className={`tabular-nums mt-1.5 text-xl font-bold ${
+                  hasMsmeInterest ? 'text-[#14532D]' : 'text-[#161B17]'
+                }`}
+              >
                 {rec?.totalMsmeInterestFormatted ?? '₹0'}
               </div>
-              <div className="text-[11px] text-[#6B6559]">3x RBI Bank Rate</div>
+              <div className="mt-0.5 text-[11px] text-[#6B6559]">3x RBI Bank Rate</div>
             </div>
-            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-3.5">
-              <div className="text-[10px] font-bold uppercase text-[#B45309]">Trapped Output GST</div>
-              <div className="font-mono-tabular mt-1 text-xl font-bold text-[#B45309]">
+            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4">
+              <div className="text-xs font-medium text-[#5D574C]">Trapped Output GST</div>
+              <div
+                className={`tabular-nums mt-1.5 text-xl font-bold ${
+                  hasTrappedGst ? 'text-[#B45309]' : 'text-[#161B17]'
+                }`}
+              >
                 {rec?.totalTrappedGstFormatted ?? '₹0'}
               </div>
-              <div className="text-[11px] text-[#6B6559]">GST locked on unpaid sales</div>
+              <div className="mt-0.5 text-[11px] text-[#6B6559]">GST locked on unpaid sales</div>
             </div>
-            <div className="rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] p-3.5">
-              <div className="text-[10px] font-bold uppercase text-[#15803D]">Collected</div>
-              <div className="font-mono-tabular mt-1 text-xl font-bold text-[#15803D]">
+            <div className="rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4">
+              <div className="text-xs font-medium text-[#5D574C]">Collected</div>
+              <div className="tabular-nums mt-1.5 text-xl font-bold text-[#15803D]">
                 {rec?.collectedTotalFormatted ?? '₹0'}
               </div>
-              <div className="text-[11px] text-[#5D574C]">{rec?.paidCount ?? 0} settled invoices</div>
+              <div className="mt-0.5 text-[11px] text-[#6B6559]">{rec?.paidCount ?? 0} settled invoices</div>
             </div>
           </div>
 
@@ -163,7 +174,7 @@ export function ReceivablesView({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="font-mono-tabular mr-2 text-base font-bold text-[#161B17]">
+                  <div className="tabular-nums mr-2 text-base font-bold text-[#161B17]">
                     {item.amountFormatted}
                   </div>
                   {item.status !== 'PAID' ? (

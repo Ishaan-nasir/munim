@@ -23,6 +23,16 @@
     font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  :focus-visible {
+    outline: 2px solid #14532d;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+  letter-spacing: -0.015em;
 }
 
 .tabular-nums {
@@ -136,4 +146,14 @@
 .munim-scroll::-webkit-scrollbar-thumb {
   background: #d9cfbe;
   border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .munim-dot-wave,
+  .munim-dot-wave.is-live,
+  .munim-orb-ring,
+  .munim-wave-bar,
+  .munim-fade-up {
+    animation: none !important;
+  }
 }

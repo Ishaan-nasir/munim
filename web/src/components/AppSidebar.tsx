@@ -95,7 +95,7 @@ export function AppSidebar({
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div className="flex items-center gap-2.5">
           <MunimMark size={28} />
-          <span className="text-xl font-bold tracking-tight text-[#14532D]">Munim</span>
+          <span className="font-display text-xl font-semibold text-[#14532D]">Munim</span>
         </div>
         <div className="flex items-center gap-1">
           <button

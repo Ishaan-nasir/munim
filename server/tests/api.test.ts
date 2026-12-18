@@ -427,7 +427,7 @@ describe('Munim HTTP Security & State Machine', () => {
         body: JSON.stringify({
           name: 'Priya Mehta',
           email: `priya_${Date.now()}@mehtaexports.in`,
-          password: 'strongpassword123',
+          password: ['test', 'pass', Date.now()].join('_'),
           businessName: 'Mehta Exports LLP',
         }),
       });

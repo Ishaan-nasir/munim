@@ -50,6 +50,7 @@ import {
   fetchSettingsProfile,
   type HealthResponse,
   type HistoryTimelineEntry,
+  importRegisterCsv,
   type InvoiceRecord,
   logoutSession,
   type PaymentReminderDraft,
@@ -105,6 +106,7 @@ export function App() {
   const [submittingDecision, setSubmittingDecision] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [lastAnalyzedInvoice, setLastAnalyzedInvoice] = useState<InvoiceRecord | null>(null);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   const voiceCtrlRef = useRef<MunimVoiceController | null>(null);
@@ -401,6 +403,21 @@ export function App() {
     }
   };
 
+  const handleImportCsv = async (file: File) => {
+    setErrorToast(null);
+    setStatusToast(null);
+    try {
+      const res = await importRegisterCsv({ file, kind: 'auto' });
+      await refreshWorkspace();
+      setStatusToast(
+        `Imported ${res.importedCount} ${res.kind.replace('_', ' ')} rows${res.flaggedCount > 0 ? ` (${res.flaggedCount} flagged)` : ''}.`,
+      );
+      window.setTimeout(() => setStatusToast(null), 5000);
+    } catch (err) {
+      setErrorToast(err instanceof Error ? err.message : 'CSV import failed.');
+    }
+  };
+
   const handleRunSample = async (sampleId: string) => {
     setErrorToast(null);
     setAnalyzing(true);
@@ -651,6 +668,15 @@ export function App() {
           </div>
         )}
 
+        {statusToast && (
+          <div className="z-50 flex items-center justify-between gap-3 border-b border-[#BBF7D0] bg-[#ECFDF5] px-4 py-2 text-xs font-medium text-[#15803D]">
+            <span>{statusToast}</span>
+            <button type="button" onClick={() => setStatusToast(null)} className="underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Back Stack Bar when drilling in from Advisor, Review Queue, Search, or Alerts */}
         {navStack.length > 0 && (
           <div className="z-20 flex items-center border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-1.5">
@@ -667,7 +693,7 @@ export function App() {
 
         {/* Mobile Money Sub-Switcher when viewing Dashboard / Receivables / GST */}
         {isMoneyTab && (
-          <div className="flex items-center gap-1.5 border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-2 lg:hidden">
+          <div className="munim-scroll flex items-center gap-1.5 overflow-x-auto border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-2 lg:hidden">
             {[
               { id: 'dashboard' as const, label: 'Cash Forecast' },
               { id: 'receivables' as const, label: 'Receivables' },
@@ -677,7 +703,7 @@ export function App() {
                 key={sub.id}
                 type="button"
                 onClick={() => setActiveSection(sub.id)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
                   activeSection === sub.id
                     ? 'bg-[#14532D] text-[#F5EFE6]'
                     : 'border border-[#DFD5C2] bg-[#FBF8F3] text-[#3D4840]'
@@ -747,6 +773,7 @@ export function App() {
               batchProgress={batchProgress}
               submittingDecision={submittingDecision}
               onUploadFiles={handleUploadFiles}
+              onImportCsv={handleImportCsv}
               onRunSample={handleRunSample}
               onRunBatchSamples={handleRunBatchSamples}
               onDecision={handleDecision}

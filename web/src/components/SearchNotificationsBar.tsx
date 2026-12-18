@@ -214,12 +214,12 @@ export function NotificationsBellPopover({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-label={`Notifications (${alerts.length})`}
-        className="relative flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
+        className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
       >
         <Bell className="h-4 w-4" />
         {alerts.length > 0 && (

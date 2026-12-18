@@ -40,10 +40,10 @@ import { ReminderApprovalCard } from './ReminderApprovalCard';
 import { NotificationsBellPopover } from './SearchNotificationsBar';
 
 export const VOICE_OPTIONS = [
-  { id: 'en-in-advisor-3', label: 'Kabir · Everyday CFO' },
-  { id: 'en-in-advisor-12', label: 'Raghu · Senior Munim-ji' },
-  { id: 'hi-in-advisor-12', label: 'Meera · Delhi Hindi' },
-  { id: 'en-in-advisor-5', label: 'Dev · Calm Counsel' },
+  { id: 'en-in-advisor-3', shortLabel: 'Kabir', label: 'Kabir · Everyday CFO' },
+  { id: 'en-in-advisor-12', shortLabel: 'Raghu', label: 'Raghu · Senior Munim-ji' },
+  { id: 'hi-in-advisor-12', shortLabel: 'Meera', label: 'Meera · Delhi Hindi' },
+  { id: 'en-in-advisor-5', shortLabel: 'Dev', label: 'Dev · Calm Counsel' },
 ] as const;
 
 interface AgentViewProps {
@@ -135,8 +135,8 @@ export function AgentView({
   const isVoiceLive =
     voiceStatus === 'listening' || voiceStatus === 'speaking' || voiceStatus === 'connecting';
 
-  const currentVoiceLabel =
-    VOICE_OPTIONS.find((v) => v.id === voiceId)?.label ?? 'Kabir · Everyday CFO';
+  const currentVoice =
+    VOICE_OPTIONS.find((v) => v.id === voiceId) ?? VOICE_OPTIONS[0];
 
   const handleSubmit = async () => {
     const trimmed = draftInput.trim();
@@ -162,27 +162,27 @@ export function AgentView({
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
       {/* Minimal Claude/Gemini Top Header */}
-      <header className="relative z-20 flex items-center justify-between px-4 py-3.5 sm:px-6">
-        <div className="flex items-center gap-2">
+      <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onOpenSidebarMobile}
             aria-label="Open menu"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3] lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3] lg:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>
 
           {/* Voice Persona Selector (Gemini Neon style header dropdown) */}
-          <div className="relative">
+          <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => setVoiceMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[#161B17] hover:bg-[#EAE1D0]/70"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[#161B17] hover:bg-[#EAE1D0]/70"
             >
               <span className="font-semibold text-[#14532D]">Munim</span>
-              <span className="text-[#6B6559]">{currentVoiceLabel}</span>
-              <ChevronDown className="h-3.5 w-3.5 text-[#6B6559]" />
+              <span className="text-[#6B6559]">{currentVoice.shortLabel}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#6B6559]" />
             </button>
 
             {voiceMenuOpen && (
@@ -215,13 +215,13 @@ export function AgentView({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenSearch}
             title="Search workspace"
             aria-label="Search workspace"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
           >
             <Search className="h-4 w-4" />
           </button>
@@ -231,7 +231,7 @@ export function AgentView({
             onClick={() => onOpenSection('settings')}
             title="Business profile & settings"
             aria-label="Settings"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3]"
+            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3] sm:flex"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -240,7 +240,7 @@ export function AgentView({
             onClick={onNewChat}
             title="New conversation"
             aria-label="New conversation"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#14532D] hover:bg-[#ECE3D3]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#14532D] hover:bg-[#ECE3D3]"
           >
             <SquarePen className="h-4 w-4" />
           </button>
