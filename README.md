@@ -20,6 +20,12 @@ Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsAp
 
 <sub>Built at <b>Gemini 4 Sprint</b> · Google Gurugram · Delhi NCR · Track: <b>Finance</b></sub>
 
+<br/><br/>
+
+<img src="docs/media/hero-check.svg" width="880" alt="Munim scanning a Shree Balaji Traders GST invoice, verifying arithmetic and mod-36 GSTIN checksums in integer paise, speaking a Hindi HIGH RISK verdict over Gemini Live API, and recording the owner's Reject decision in Firestore"/>
+<br/>
+<sub><i>End-to-end verification: Gemini Vision extracts the bill, deterministic code catches the invalid GSTIN checksum and duplicate invoice in integer paise, Munim explains the flags in Hindi voice, and the owner explicitly approves or rejects.</i></sub>
+
 </div>
 
 ---
@@ -28,6 +34,7 @@ Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsAp
 
 [The problem](#-the-problem) ·
 [What Munim does](#-what-munim-does) ·
+[See it in action](#-see-it-in-action) ·
 [The 60-second demo](#-the-60-second-demo) ·
 [Verification engine](#-deterministic-verification-engine) ·
 [Architecture](#-architecture) ·
@@ -94,6 +101,28 @@ Indian small business owners approve supplier payments every day between shop-fl
 
 > [!IMPORTANT]
 > **Core design invariant:** The LLM never computes money. Gemini extracts and explains; deterministic code verifies; the owner decides.
+
+---
+
+## 🎬 See it in action
+
+<div align="center">
+
+<img src="docs/media/checks.svg" width="880" alt="Munim deterministic verification engine: Gemini Vision outputs structured JSON, the backend casts currency to integer paise with zero LLM math, runs all six independent checks, and calculates a deterministic HIGH RISK verdict"/>
+<br/>
+<sub><b>1. Pure-code verification (integer paise):</b> Gemini extracts raw bill fields into JSON; backend code casts rupees to integer paise, runs all six independent checks, and computes a reproducible risk verdict with zero LLM math.</sub>
+
+<br/><br/>
+
+<img src="docs/media/voice-approve.svg" width="880" alt="Munim Gemini Live API voice and owner approval gate: owner asks in Hindi, Live API calls get_invoice_verdict on the backend, narrates only verified flags, and writes the owner's Reject decision with timestamp to Firestore"/>
+<br/>
+<sub><b>2. Grounded Hindi/English voice &amp; owner approval gate:</b> Gemini Live API fetches the backend verdict via function calling before speaking, narrates only code-verified flags, and waits for an explicit owner tap before recording the timestamped audit trail in Cloud Firestore.</sub>
+
+<br/><br/>
+
+<sub>Animated SVGs generated with pure Python stdlib SMIL via [`docs/media/make_svgs.py`](docs/media/make_svgs.py).</sub>
+
+</div>
 
 ---
 

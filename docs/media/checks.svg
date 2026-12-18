@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 460" width="880" height="460" role="img" aria-label="Munim deterministic verification pipeline">
+  <title>Munim deterministic verification pipeline</title>
+  <desc>Visualizing Munim&apos;s core invariant that the LLM never computes money: Gemini Vision extracts structured JSON, the backend casts currency to integer paise, runs 6 independent code checks, and computes a deterministic HIGH RISK verdict.</desc>
+  <defs>
+    <clipPath id="checksViewport">
+      <rect x="18" y="18" width="844" height="424" rx="16"/>
+    </clipPath>
+    <linearGradient id="bezelGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.05"/>
+    </filter>
+    
+    <linearGradient id="riskGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="48%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#dc2626"/>
+    </linearGradient>
+    <clipPath id="riskBarClip">
+      <rect x="46" y="372" width="788" height="14" rx="7"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer dark tablet bezel -->
+  <rect x="6" y="6" width="868" height="448" rx="28" fill="url(#bezelGrad)" stroke="#334155" stroke-width="1.2"/>
+  <rect x="14" y="14" width="852" height="432" rx="20" fill="#020617" opacity="0.5"/>
+
+  <!-- Inner clipped application viewport -->
+  <g clip-path="url(#checksViewport)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+    <rect x="18" y="18" width="844" height="424" fill="#fbfaf6"/>
+
+    <!-- Top navigation bar -->
+    <rect x="18" y="18" width="844" height="39" fill="#ffffff"/>
+    <line x1="18" y1="57" x2="862" y2="57" stroke="#e2e8f0" stroke-width="1"/>
+    
+    <g>
+      <rect x="32" y="26" width="22" height="22" rx="6" fill="#0f172a"/>
+      <text x="43" y="41.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">&#8377;</text>
+      <text x="62" y="41.5" font-size="14" font-weight="700" fill="#0f172a" letter-spacing="-0.2">Munim</text>
+    </g>
+    <text x="120" y="41.5" font-size="12.5" font-weight="600" fill="#475569">Deterministic Verification Engine</text>
+    <rect x="612" y="26" width="236" height="22" rx="11" fill="#eff6ff" stroke="#bfdbfe"/>
+    <text x="730" y="40.5" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">Invariant: The LLM never computes money</text>
+
+    <!-- Main scene content -->
+    
+    <!-- Left Box: Gemini Vision -> JSON -->
+    <g filter="url(#cardShadow)">
+      <rect x="32" y="68" width="238" height="256" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    </g>
+    <path d="M32 80 Q32 68 44 68 L258 68 Q270 68 270 80 L270 102 L32 102 Z" fill="#eff6ff"/>
+    <line x1="32" y1="102" x2="270" y2="102" stroke="#dbeafe" stroke-width="1"/>
+    <!-- Gemini sparkle icon -->
+    <path d="M48 79 L50.5 84.5 L56 87 L50.5 89.5 L48 95 L45.5 89.5 L40 87 L45.5 84.5 Z" fill="#2563eb"/>
+    <text x="64" y="90" font-size="12" font-weight="700" fill="#1e3a8a">Gemini Vision &#8594; JSON</text>
+
+    <text x="44" y="119" font-size="10" font-weight="600" fill="#64748b">Strict Structured Schema Output</text>
+
+    <!-- JSON payload box -->
+    <rect x="44" y="128" width="214" height="154" rx="8" fill="#0f172a"/>
+    <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10">
+      <text x="54" y="147" fill="#94a3b8">{</text>
+      <text x="64" y="164" fill="#cbd5e1">&quot;supplier&quot;: &quot;Shree Balaji&quot;,</text>
+      <text x="64" y="181" fill="#fca5a5">&quot;gstin&quot;: &quot;07AABCS1429B1Z3&quot;,</text>
+      <text x="64" y="198" fill="#fca5a5">&quot;inv_no&quot;: &quot;INV-2026-0418&quot;,</text>
+      <text x="64" y="215" fill="#93c5fd">&quot;qty&quot;: 12, &quot;rate&quot;: 3500,</text>
+      <text x="64" y="232" fill="#93c5fd">&quot;cgst&quot;: 3780, &quot;sgst&quot;: 3780,</text>
+      <text x="64" y="249" fill="#6ee7b7">&quot;total&quot;: 49560</text>
+      <text x="54" y="266" fill="#94a3b8">}</text>
+    </g>
+
+    <!-- Highlight pulse over JSON block at start -->
+    <rect x="44" y="128" width="214" height="154" rx="8" fill="none" stroke="#3b82f6" stroke-width="2" opacity="0">
+      <animate attributeName="opacity" values="0;0;0.9;0.9;0;0" keyTimes="0;0.0227;0.0455;0.1136;0.1364;1" dur="11s" repeatCount="indefinite"/>
+    </rect>
+
+    <rect x="44" y="291" width="214" height="23" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+    <text x="151" y="306" text-anchor="middle" font-size="10" font-weight="600" fill="#475569">Role: Extract raw fields only</text>
+    <!-- Middle Flow Bridge -->
+    <line x1="270" y1="196" x2="416" y2="196" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="5 4"/>
+    <polygon points="414,191 422,196 414,201" fill="#2563eb"/>
+
+    <!-- Animated packet dots crossing the boundary -->
+    <circle cx="274" cy="196" r="4.5" fill="#2563eb" opacity="0">
+      <animate attributeName="cx" values="274;274;412;412" keyTimes="0;0.0909;0.2091;1" dur="11s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.0864;0.1;0.2;0.2136;1" dur="11s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="274" cy="196" r="3.5" fill="#4f46e5" opacity="0">
+      <animate attributeName="cx" values="274;274;412;412" keyTimes="0;0.1318;0.25;1" dur="11s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.1273;0.1409;0.2409;0.2545;1" dur="11s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Boundary conversion card -->
+    <g filter="url(#cardShadow)">
+      <rect x="284" y="150" width="122" height="92" rx="11" fill="#ffffff" stroke="#2563eb" stroke-width="1.6"/>
+    </g>
+    <text x="345" y="168" text-anchor="middle" font-size="9" font-weight="700" fill="#2563eb" letter-spacing="0.5">INTEGER BOUNDARY</text>
+    <text x="345" y="187" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="10.5" fill="#475569">&#8594; paise:</text>
+    <text x="345" y="207" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="14" font-weight="700" fill="#0f172a">4956000</text>
+    <rect x="298" y="217" width="94" height="17" rx="8.5" fill="#dcfce7"/>
+    <text x="345" y="228.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#166534">Zero LLM math</text>
+    <!-- Right Panel: 6 Deterministic Checks -->
+    <g filter="url(#cardShadow)">
+      <rect x="422" y="68" width="426" height="256" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    </g>
+    <path d="M422 80 Q422 68 434 68 L836 68 Q848 68 848 80 L848 102 L422 102 Z" fill="#f8fafc"/>
+    <line x1="422" y1="102" x2="848" y2="102" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="436" y="89.5" font-size="12" font-weight="700" fill="#0f172a">Pure Backend Code &#183; 6 Checks</text>
+    <text x="836" y="89" text-anchor="end" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="9.5" fill="#64748b">{check, pass, severity}</text>
+    
+      <!-- Base pending state -->
+      <rect x="434" y="109" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="127.5" font-size="11" font-weight="500" fill="#64748b">1. GSTIN mod-36 checksum</text>
+      <rect x="780" y="115" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="126.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.1991;0.22;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="109" width="402" height="29" rx="7" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2"/>
+        <circle cx="448" cy="123.5" r="7" fill="#dc2626"/>
+        <text x="448" y="127" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10007;</text>
+        <text x="462" y="127.5" font-size="11" font-weight="600" fill="#991b1b">1. GSTIN mod-36 checksum</text>
+        <rect x="752" y="114.5" width="82" height="18" rx="9" fill="#dc2626"/>
+        <text x="793.0" y="126.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">FAIL (HIGH)</text>
+      </g>
+      <!-- Base pending state -->
+      <rect x="434" y="143" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="161.5" font-size="11" font-weight="500" fill="#64748b">2. Line-item &amp; total arithmetic (paise)</text>
+      <rect x="780" y="149" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="160.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.2582;0.2791;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="143" width="402" height="29" rx="7" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+        <circle cx="448" cy="157.5" r="7" fill="#059669"/>
+        <text x="448" y="161" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10003;</text>
+        <text x="462" y="161.5" font-size="11" font-weight="600" fill="#065f46">2. Line-item &amp; total arithmetic (paise)</text>
+        <rect x="784" y="148.5" width="50" height="18" rx="9" fill="#059669"/>
+        <text x="809.0" y="160.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">PASS</text>
+      </g>
+      <!-- Base pending state -->
+      <rect x="434" y="177" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="195.5" font-size="11" font-weight="500" fill="#64748b">3. GST slab &amp; CGST/SGST vs IGST</text>
+      <rect x="780" y="183" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="194.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.3173;0.3382;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="177" width="402" height="29" rx="7" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+        <circle cx="448" cy="191.5" r="7" fill="#059669"/>
+        <text x="448" y="195" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10003;</text>
+        <text x="462" y="195.5" font-size="11" font-weight="600" fill="#065f46">3. GST slab &amp; CGST/SGST vs IGST</text>
+        <rect x="784" y="182.5" width="50" height="18" rx="9" fill="#059669"/>
+        <text x="809.0" y="194.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">PASS</text>
+      </g>
+      <!-- Base pending state -->
+      <rect x="434" y="211" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="229.5" font-size="11" font-weight="500" fill="#64748b">4. Firestore duplicate lookup</text>
+      <rect x="780" y="217" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="228.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.3764;0.3973;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="211" width="402" height="29" rx="7" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.2"/>
+        <circle cx="448" cy="225.5" r="7" fill="#dc2626"/>
+        <text x="448" y="229" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10007;</text>
+        <text x="462" y="229.5" font-size="11" font-weight="600" fill="#991b1b">4. Firestore duplicate lookup</text>
+        <rect x="752" y="216.5" width="82" height="18" rx="9" fill="#dc2626"/>
+        <text x="793.0" y="228.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">FAIL (HIGH)</text>
+      </g>
+      <!-- Base pending state -->
+      <rect x="434" y="245" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="263.5" font-size="11" font-weight="500" fill="#64748b">5. Indian lakh/crore words match</text>
+      <rect x="780" y="251" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="262.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.4355;0.4564;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="245" width="402" height="29" rx="7" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+        <circle cx="448" cy="259.5" r="7" fill="#059669"/>
+        <text x="448" y="263" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10003;</text>
+        <text x="462" y="263.5" font-size="11" font-weight="600" fill="#065f46">5. Indian lakh/crore words match</text>
+        <rect x="784" y="250.5" width="50" height="18" rx="9" fill="#059669"/>
+        <text x="809.0" y="262.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">PASS</text>
+      </g>
+      <!-- Base pending state -->
+      <rect x="434" y="279" width="402" height="29" rx="7" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+      <text x="448" y="297.5" font-size="11" font-weight="500" fill="#64748b">6. Supplier history anomaly</text>
+      <rect x="780" y="285" width="48" height="17" rx="8.5" fill="#e2e8f0"/>
+      <text x="804" y="296.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">WAIT</text>
+
+      <!-- Illuminated verified state -->
+      <g opacity="0">
+        <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.4945;0.5155;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+        <rect x="434" y="279" width="402" height="29" rx="7" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2"/>
+        <circle cx="448" cy="293.5" r="7" fill="#059669"/>
+        <text x="448" y="297" text-anchor="middle" font-size="9.5" font-weight="700" fill="#ffffff">&#10003;</text>
+        <text x="462" y="297.5" font-size="11" font-weight="600" fill="#065f46">6. Supplier history anomaly</text>
+        <rect x="784" y="284.5" width="50" height="18" rx="9" fill="#059669"/>
+        <text x="809.0" y="296.5" text-anchor="middle" font-size="9" font-weight="700" fill="#ffffff">PASS</text>
+      </g>
+    <!-- Bottom Deterministic Risk Weight Bar -->
+    <g filter="url(#cardShadow)">
+      <rect x="32" y="336" width="816" height="70" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+    </g>
+    <text x="46" y="358" font-size="12" font-weight="700" fill="#0f172a">Deterministic Risk Weights</text>
+    <text x="224" y="358" font-size="10.5" fill="#64748b">(reproducible scoring from check severities &#8212; never model discretion)</text>
+
+    <!-- Verdict badge pops in at t=6.2s -->
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1.0;1.0;0;0" keyTimes="0;0.5627;0.5864;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+      <rect x="684" y="343" width="150" height="23" rx="11.5" fill="#dc2626"/>
+      <text x="759" y="358" text-anchor="middle" font-size="10.5" font-weight="700" fill="#ffffff" letter-spacing="0.4">VERDICT: HIGH RISK</text>
+    </g>
+
+    <!-- Progress track -->
+    <rect x="46" y="372" width="788" height="14" rx="7" fill="#f1f5f9" stroke="#e2e8f0"/>
+    <g clip-path="url(#riskBarClip)">
+      <rect x="46" y="372" width="0" height="14" fill="url(#riskGrad)">
+        <animate attributeName="width" values="0;0;380;405;728;728;0;0" keyTimes="0;0.2;0.2455;0.3727;0.4318;0.9182;0.9727;1" dur="11s" repeatCount="indefinite"/>
+      </rect>
+    </g>
+    <!-- Tier dividers -->
+    <line x1="308" y1="371" x2="308" y2="387" stroke="#ffffff" stroke-width="2"/>
+    <line x1="571" y1="371" x2="571" y2="387" stroke="#ffffff" stroke-width="2"/>
+
+    <text x="177" y="400" text-anchor="middle" font-size="9.5" font-weight="700" fill="#059669">LOW (All checks pass)</text>
+    <text x="440" y="400" text-anchor="middle" font-size="9.5" font-weight="700" fill="#d97706">MEDIUM (Caution / outlier)</text>
+    <text x="702" y="400" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626">HIGH (Hard fraud / compliance red flag)</text>
+
+    <!-- Footer caption bar -->
+    <rect x="18" y="414" width="844" height="28" fill="#f4f2ec"/>
+    <line x1="18" y1="414" x2="862" y2="414" stroke="#e2e8f0" stroke-width="1"/>
+    <text x="440" y="432" text-anchor="middle" font-size="11" font-weight="500" fill="#475569">All currency is cast to integer paise at the boundary. Every check is unit-testable, auditable, and 100% deterministic.</text>
+  </g>
+</svg>
