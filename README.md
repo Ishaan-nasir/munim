@@ -9,7 +9,7 @@ Snap a supplier bill—printed GST invoice, handwritten *kacha* bill, or WhatsAp
 
 <br/>
 
-![Deployment Status](https://img.shields.io/badge/Live_demo-TBD_%C2%B7_Cloud_Run_in_progress-0f172a?style=for-the-badge&logo=googlecloud&logoColor=white)
+[![Live Demo](https://img.shields.io/badge/Live_demo-Cloud_Run_%C2%B7_asia--south1-0f9d58?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
 
 ![Gemini API](https://img.shields.io/badge/Gemini_API-Vision_%2B_JSON-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
 ![Gemini Live API](https://img.shields.io/badge/Gemini_Live_API-Hindi_%2F_English_Voice-1a73e8?style=flat-square&logo=googlegemini&logoColor=white)
@@ -194,6 +194,17 @@ All currency fields are converted to **integer paise** at the backend boundary b
 
 ## 🧱 Architecture
 
+<div align="center">
+
+<img src="docs/media/architecture.png" width="880" alt="Munim system architecture diagram showing React SPA, Cloud Run Express 5 + BigInt paise verification engine, Cloud Firestore, Secret Manager, and Gemini 4 APIs"/>
+<br/>
+<sub><b>System Architecture:</b> React SPA + Express 5 + <code>BigInt</code> paise verification engine on Cloud Run (<code>asia-south1</code>), Cloud Firestore persistence, Secret Manager, and Gemini 4 APIs.</sub>
+
+</div>
+
+<details>
+<summary><b>Interactive Mermaid architecture flow</b></summary>
+
 ```mermaid
 flowchart TD
   subgraph Client["Mobile-friendly Web UI (React + Vite)"]
@@ -227,6 +238,8 @@ flowchart TD
   APP -->|"Timestamped Approve / Reject"| FS
 ```
 
+</details>
+
 ### Hard engineering rules
 
 From [`AGENT.md`](AGENT.md):
@@ -245,27 +258,27 @@ From [`AGENT.md`](AGENT.md):
 | **Multimodal & structured extraction** | [Gemini API](https://ai.google.dev/) (Vision + Structured Output + Function Calling) | Extracts invoice fields into a strict JSON schema and narrates verified check results in Hindi/English |
 | **Real-time voice** | [Gemini Live API](https://ai.google.dev/) | Low-latency Hindi/English voice conversation grounded in backend verdicts via function calling |
 | **Prompt & schema iteration** | [Google AI Studio](https://aistudio.google.com/) | Prompt tuning and structured-output testing against Indian GST and *kacha* bill samples |
-| **Verification & API backend** | Node.js / TypeScript (Express) or Python (FastAPI) | Hosts the deterministic verification engine (integer paise), Gemini orchestration, and Firestore integration |
+| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), Gemini orchestration, and Firestore integration |
 | **Frontend** | [React](https://react.dev/) + [Vite](https://vite.dev/) | Mobile-friendly single-page UI (bill upload, red-flag result card, mic button, Approve / Reject) served from the same Cloud Run service |
 | **Database** | [Cloud Firestore](https://firebase.google.com/docs/firestore) | Stores extracted invoices, supplier payment history, check outputs, review queue, and timestamped approvals |
-| **Hosting** | [Google Cloud Run](https://cloud.google.com/run) | Live deployment (`TBD — Cloud Run deployment in progress`) |
+| **Hosting** | [Google Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | Live in `asia-south1` ([`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)) |
 
 ---
 
 ## 🚀 Getting started
 
 > [!NOTE]
-> **Sprint status:** Munim is being built live during the **Gemini 4 Sprint** (Google Gurugram, Fri 18 Dec 2026). This repository currently contains the engineering specification ([`AGENT.md`](AGENT.md)) and pitch deck ([`Munim_Gemini_Sprint_Deck.pdf`](Munim_Gemini_Sprint_Deck.pdf)); the application scaffold, unit tests, and Cloud Run deployment are actively being added during the sprint. Live Cloud Run URL: **TBD (Cloud Run deployment in progress)**.
+> **Live Deployment (Gemini 4 Sprint — Google Gurugram, Fri 18 Dec 2026):** Munim is live on Google Cloud Run (`asia-south1`) at **[`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)**. Full architecture, design, and security documentation live in [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md), [`AUDIT_REPORT.md`](AUDIT_REPORT.md), [`DECISIONS.md`](DECISIONS.md), and [`Design.md`](Design.md).
 
 ### Prerequisites
 
-- **Node.js 20+** (for the React + Vite frontend and Express backend, if TypeScript) and/or **Python 3.11+** (if FastAPI backend)
+- **Node.js 22+** (for both the React + Vite frontend and Express 5 TypeScript backend)
 - A **Gemini API key** from [Google AI Studio](https://aistudio.google.com/)
 - A **Google Cloud project** with **Cloud Firestore** and **Cloud Run** enabled (for duplicate/history checks and deployment)
 
 ### Environment variables
 
-Copy `.env.example` to `.env` once the app scaffold is initialized (never commit `.env` or any credential JSON—both are blocked in [`.gitignore`](.gitignore)).
+Copy `.env.example` to `.env` (never commit `.env` or any credential JSON—both are blocked in [`.gitignore`](.gitignore)).
 
 | Variable | Required | Purpose |
 |---|:---:|---|
@@ -284,7 +297,7 @@ FIRESTORE_DATABASE_ID=(default)
 PORT=8080
 ```
 
-### Local development (once scaffold is committed)
+### Local development
 
 ```bash
 # 1. Clone the repository
@@ -294,18 +307,30 @@ cd munim
 # 2. Configure local environment variables (never commit .env)
 cp .env.example .env
 
-# 3. Install dependencies and start the app (exact scripts finalized with the sprint scaffold)
-# Frontend (React + Vite) & Backend (Express or FastAPI)
-# Check package.json / requirements.txt once committed:
-#   - Run unit tests for all 6 deterministic checks (with planted errors)
-#   - Start local dev server (serving frontend + backend API)
+# 3. Install backend dependencies and run all 17 unit tests
+cd server
+npm install
+npm test
+
+# 4. Build the frontend SPA
+cd ../web
+npm install
+npm run build
+
+# 5. Build and run the full-stack server (serves React UI + API on http://localhost:8080)
+cd ../server
+npm run build
+node dist/index.js
+
+# Optional: run the live 15-case synthetic + adversarial Gemini 4 evaluation suite
+npx tsx scripts/run-eval.ts
 ```
 
 ### Deployment (Cloud Run)
 
-The React + Vite frontend and verification backend are packaged into a single **Cloud Run** service, with `GEMINI_API_KEY` injected via Google Cloud Secret Manager (never baked into the container image).
+The React + Vite frontend and verification backend are packaged into a single non-root **Cloud Run** container (`Dockerfile`), with `GEMINI_API_KEY` injected via Google Cloud Secret Manager (never baked into the container image). Reproducible bootstrap and cleanup helpers live in [`infra/setup.sh`](infra/setup.sh) and [`infra/teardown.sh`](infra/teardown.sh).
 
-- **Live URL:** `TBD (Cloud Run deployment in progress)`
+- **Live URL:** [`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)
 
 > [!IMPORTANT]
 > Browser microphone access for **Gemini Live API** requires a secure context (`HTTPS` on Cloud Run, or `localhost` during local development).
@@ -315,17 +340,17 @@ The React + Vite frontend and verification backend are packaged into a single **
 ## 🚦 Roadmap
 
 <table>
-<tr><th>🏗️ Sprint MVP (In progress)</th><th>🔭 Post-sprint</th></tr>
+<tr><th>✅ Sprint MVP (Shipped)</th><th>🔭 Post-sprint</th></tr>
 <tr>
 <td valign="top">
 
-- Multimodal bill extraction endpoint with strict JSON Schema
-- All 6 deterministic checks in integer paise + unit tests with planted errors
-- Firestore persistence for invoices, duplicate detection, and supplier history
-- Deterministic `LOW` / `MEDIUM` / `HIGH` risk verdict + grounded Hindi/English explanation
-- Gemini Live API Hindi/English voice interface with function calling
-- Mobile-friendly React + Vite UI with Approve / Reject audit trail
-- Single-service Cloud Run deployment + PNG architecture diagram
+- [x] Multimodal bill extraction endpoint with strict JSON Schema (`gemini-decision-2` + `gemini-4-hydrogen` / `gemini-4-neon`)
+- [x] All 6 deterministic checks in `BigInt` integer paise + 17 unit tests with planted errors
+- [x] Firestore persistence for invoices, duplicate detection, and supplier history
+- [x] Deterministic `LOW` / `MEDIUM` / `HIGH` risk verdict + numeral-guarded Hindi/English explanation
+- [x] Gemini Live API (`gemini-4-live`) Hindi/English voice interface with read-only function calling + `/api/voice/turn` fallback
+- [x] Mobile-friendly React + Vite UI with Approve / Reject audit trail
+- [x] Single-service Cloud Run deployment (`asia-south1`) + [`docs/media/architecture.png`](docs/media/architecture.png)
 
 </td>
 <td valign="top">
