@@ -22,6 +22,8 @@ node_modules/
 dist/
 build/
 .vite/
+*.tsbuildinfo
+.data/
 npm-debug.log*
 yarn-error.log*
 pnpm-debug.log*

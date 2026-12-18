@@ -1,0 +1,116 @@
+/**
+ * Feature: Voice Session Token & Push-to-Talk Fallback Routes (`routes/voice.ts`)
+ * Use Cases:
+ * - `POST /api/voice/session`: Mints single-use constrained `gemini-4-live` ephemeral tokens
+ *   for browser bidirectional Hindi/English voice without leaking `GEMINI_API_KEY` ([ADR-006]).
+ * - `POST /api/voice/turn`: Tier-2 grounded voice/chip turn (`gemini-transcribe-1` + verified
+ *   verdict reply + `gemini-3.8-flash-lite-tts` WAV) when WSS is unavailable ([ADR-003]).
+ */
+import { randomUUID } from 'node:crypto';
+import { Router, type Request, type Response } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import { logCall, logError } from '../config/logger.js';
+import { RATE_LIMITS, UPLOAD_LIMITS } from '../config/models.js';
+import { createConstrainedLiveToken } from '../gemini/live-session.js';
+import { runVoiceFallbackTurn } from '../gemini/voice-fallback.js';
+import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
+import { getStore } from '../store/index.js';
+
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: UPLOAD_LIMITS.maxVoiceAudioBytes, files: 1 },
+});
+
+const sessionReqSchema = z.object({
+  invoiceId: z.string().trim().optional(),
+});
+
+/**
+ * Builds the Express router for `/api/voice/*`.
+ */
+export function buildVoiceRouter(): Router {
+  const router = Router();
+  const sessionLimiter = createRateLimiter('voice.session', RATE_LIMITS.voiceSessionPerMin);
+  const turnLimiter = createRateLimiter('voice.turn', RATE_LIMITS.voiceTurnPerMin);
+
+  router.post('/session', sessionLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const parsed = sessionReqSchema.safeParse(req.body ?? {});
+    const invoiceId = parsed.success ? parsed.data.invoiceId : undefined;
+    logCall('POST /api/voice/session', { workspaceId, invoiceId: invoiceId ?? null });
+
+    try {
+      const store = getStore();
+      const activeInvoice = invoiceId
+        ? await store.getInvoice(workspaceId, invoiceId)
+        : (await store.listInvoices(workspaceId, 1)).items[0] ?? null;
+
+      const session = await createConstrainedLiveToken(activeInvoice);
+
+      await store.recordAuditEvent({
+        id: `evt_${randomUUID().slice(0, 12)}`,
+        workspaceId,
+        invoiceId: activeInvoice?.id ?? 'none',
+        action: 'VOICE_SESSION_MINTED',
+        actor: 'owner',
+        metadata: { model: session.model },
+        createdAt: new Date().toISOString(),
+      });
+
+      res.json({
+        ...session,
+        activeInvoiceId: activeInvoice?.id ?? null,
+        fallbackAvailable: true,
+      });
+    } catch (err) {
+      logError('voice.session_failed', err, { workspaceId });
+      res.status(502).json({
+        error: {
+          code: 'VOICE_SESSION_FAILED',
+          message: 'Live voice session unavailable; switching to push-to-talk fallback.',
+        },
+      });
+    }
+  });
+
+  router.post('/turn', turnLimiter, audioUpload.single('audio'), async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const text = typeof req.body?.text === 'string' ? req.body.text : undefined;
+    const invoiceId = typeof req.body?.invoiceId === 'string' ? req.body.invoiceId : undefined;
+    logCall('POST /api/voice/turn', {
+      workspaceId,
+      hasAudio: Boolean(req.file),
+      hasText: Boolean(text),
+      invoiceId: invoiceId ?? null,
+    });
+
+    try {
+      const store = getStore();
+      const [activeInvoice, recent] = await Promise.all([
+        invoiceId ? store.getInvoice(workspaceId, invoiceId) : Promise.resolve(null),
+        store.listInvoices(workspaceId, 5),
+      ]);
+
+      const output = await runVoiceFallbackTurn({
+        text,
+        audioBase64: req.file ? req.file.buffer.toString('base64') : undefined,
+        audioMimeType: req.file?.mimetype,
+        activeInvoice,
+        recentInvoices: recent.items,
+      });
+
+      res.json(output);
+    } catch (err) {
+      logError('voice.turn_failed', err, { workspaceId });
+      res.status(502).json({
+        error: {
+          code: 'VOICE_TURN_FAILED',
+          message: 'Voice assistant could not answer right now.',
+        },
+      });
+    }
+  });
+
+  return router;
+}

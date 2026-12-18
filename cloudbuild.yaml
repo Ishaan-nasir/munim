@@ -1,0 +1,42 @@
+# Cloud Build CI/CD pipeline: test -> build container -> push Artifact Registry -> deploy Cloud Run
+steps:
+  - name: node:22-slim
+    dir: server
+    entrypoint: bash
+    args:
+      - -c
+      - npm ci && npm run typecheck && npm test
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - asia-south1-docker.pkg.dev/$PROJECT_ID/munim/munim:$SHORT_SHA
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - asia-south1-docker.pkg.dev/$PROJECT_ID/munim/munim:$SHORT_SHA
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - munim
+      - --image=asia-south1-docker.pkg.dev/$PROJECT_ID/munim/munim:$SHORT_SHA
+      - --region=asia-south1
+      - --platform=managed
+      - --allow-unauthenticated
+      - --min-instances=0
+      - --max-instances=2
+      - --memory=512Mi
+      - --cpu=1
+      - --concurrency=20
+      - --set-secrets=GEMINI_API_KEY=GEMINI_API_KEY:latest
+      - --set-env-vars=NODE_ENV=production,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,FIRESTORE_DATABASE_ID=(default)
+      - --quiet
+
+images:
+  - asia-south1-docker.pkg.dev/$PROJECT_ID/munim/munim:$SHORT_SHA

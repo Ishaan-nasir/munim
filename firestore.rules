@@ -1,0 +1,199 @@
+rules_version = '2';
+
+// =============================================================================
+// Munim — Cloud Firestore Security Rules (`(default)` database)
+// =============================================================================
+//
+// Architecture & Trust Boundary:
+// - Munim accesses Cloud Firestore exclusively from the Cloud Run Node.js
+//   backend using `@google-cloud/firestore` with Google Cloud Admin / ADC
+//   service credentials. Admin/IAM service-account calls bypass client-facing
+//   Firestore Security Rules by design.
+// - The React/Vite web frontend and any future mobile clients NEVER connect
+//   directly to Firestore via Firebase Client SDKs. All reads, queries, invoice
+//   analyses, approvals/rejections, and voids go through Express `/api/*`
+//   endpoints with workspace scoping, rate limiting, and atomic transactions.
+// - Security Posture: Strict client-side DENY ALL (`allow read, write: if false;`)
+//   on every collection and recursive catch-all path as defense-in-depth,
+//   preventing any unauthenticated caller or misconfigured client SDK from
+//   reading, listing, creating, updating, or deleting documents directly.
+//
+// =============================================================================
+// Assumed Data Model (Reference Schema from `server/src/schemas/invoice.ts`)
+// =============================================================================
+//
+// Collection: invoices/{invoiceId}
+// Document ID: Server-generated UUID / deterministic invoice ID
+// Fields:
+//   - id: string (required, 1..128 chars, immutable)
+//   - workspaceId: string (required, 1..128 chars, immutable) - tenant/workspace scope
+//   - sourceLabel: string (required, 1..256 chars) - upload/sample label
+//   - contentSha256: string (required, 64 chars hex, immutable) - idempotency/dedupe hash
+//   - duplicateKey: string (required, 1..256 chars) - normalized supplier+invoice key
+//   - docFamily: string (required, enum: 'gst_tax_invoice' | 'kacha_bill' | 'credit_note' | 'debit_note' | 'purchase_order')
+//   - status: string (required, enum: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'VOIDED')
+//   - supplierName: string (required, 1..300 chars)
+//   - supplierGstin: string (required, 0..15 chars)
+//   - buyerGstin: string (required, 0..15 chars)
+//   - invoiceNumberRaw: string (required, 1..128 chars)
+//   - invoiceNumberNorm: string (required, 1..128 chars)
+//   - invoiceDate: string (required, 0..64 chars)
+//   - grandTotalPaise: int (required, >= 0) - integer paise per [ADR-001]
+//   - grandTotalFormatted: string (required, 1..64 chars)
+//   - extracted: map (required) - verbatim Gemini extraction payload
+//   - triage: map (required) - document classification & tamper triage metadata
+//   - extractionMeta: map (required) - modelUsed, escalated, durationMs
+//   - checks: list (required, <= 50 items) - deterministic CheckResult objects
+//   - verdict: map (required) - RiskVerdict (tier, score, counts, summary)
+//   - explanation: map (required) - bilingual ExplanationPayload (hi, en, source, numeralGuardOk)
+//   - decisionNote: string (optional, <= 400 chars)
+//   - duplicateOverrideReason: string (optional, <= 300 chars)
+//   - decidedBy: string (optional, <= 128 chars)
+//   - decidedAt: string (optional, <= 64 chars, ISO-8601)
+//   - voidReason: string (optional, <= 400 chars)
+//   - voidedAt: string (optional, <= 64 chars, ISO-8601)
+//   - createdAt: string (required, 1..64 chars, ISO-8601, immutable)
+//
+// Collection: audit_events/{eventId}
+// Document ID: Server-generated UUID (strictly append-only; never updated/deleted)
+// Fields:
+//   - id: string (required, 1..128 chars, immutable)
+//   - workspaceId: string (required, 1..128 chars, immutable)
+//   - invoiceId: string (required, 1..128 chars, immutable)
+//   - action: string (required, enum: 'INVOICE_ANALYZED' | 'VOICE_SESSION_MINTED' | 'DECISION_RECORDED' | 'INVOICE_VOIDED')
+//   - actor: string (required, enum: 'system' | 'owner')
+//   - metadata: map (required) - primitive key-value audit metadata
+//   - createdAt: string (required, 1..64 chars, ISO-8601, immutable)
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions & Domain Validators (Baseline Reference Library)
+    // =========================================================================
+    // Note: Client access is completely disabled (`if false;`) below. These
+    // helpers and domain validators codify the minimum auth, ownership, and
+    // schema invariants required if direct client SDK access were ever audited
+    // or introduced behind Firebase Auth in a future release.
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidInvoice(data) {
+      let required = [
+        'id', 'workspaceId', 'sourceLabel', 'contentSha256', 'duplicateKey',
+        'docFamily', 'status', 'supplierName', 'supplierGstin', 'buyerGstin',
+        'invoiceNumberRaw', 'invoiceNumberNorm', 'invoiceDate',
+        'grandTotalPaise', 'grandTotalFormatted', 'extracted', 'triage',
+        'extractionMeta', 'checks', 'verdict', 'explanation', 'createdAt'
+      ];
+      let allowed = [
+        'id', 'workspaceId', 'sourceLabel', 'contentSha256', 'duplicateKey',
+        'docFamily', 'status', 'supplierName', 'supplierGstin', 'buyerGstin',
+        'invoiceNumberRaw', 'invoiceNumberNorm', 'invoiceDate',
+        'grandTotalPaise', 'grandTotalFormatted', 'extracted', 'triage',
+        'extractionMeta', 'checks', 'verdict', 'explanation', 'createdAt',
+        'decisionNote', 'duplicateOverrideReason', 'decidedBy', 'decidedAt',
+        'voidReason', 'voidedAt'
+      ];
+      return hasRequiredFields(required) &&
+        hasOnlyAllowedFields(allowed) &&
+        isValidString(data.id, 1, 128) &&
+        isValidString(data.workspaceId, 1, 128) &&
+        isValidString(data.sourceLabel, 1, 256) &&
+        isValidString(data.contentSha256, 64, 64) &&
+        isValidString(data.duplicateKey, 1, 256) &&
+        data.docFamily in ['gst_tax_invoice', 'kacha_bill', 'credit_note', 'debit_note', 'purchase_order'] &&
+        data.status in ['PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'VOIDED'] &&
+        isValidString(data.supplierName, 1, 300) &&
+        isValidString(data.supplierGstin, 0, 15) &&
+        isValidString(data.buyerGstin, 0, 15) &&
+        isValidString(data.invoiceNumberRaw, 1, 128) &&
+        isValidString(data.invoiceNumberNorm, 1, 128) &&
+        isValidString(data.invoiceDate, 0, 64) &&
+        data.grandTotalPaise is int && data.grandTotalPaise >= 0 &&
+        isValidString(data.grandTotalFormatted, 1, 64) &&
+        data.extracted is map &&
+        data.triage is map &&
+        data.extractionMeta is map &&
+        data.checks is list && data.checks.size() <= 50 &&
+        data.verdict is map &&
+        data.explanation is map &&
+        isValidString(data.createdAt, 1, 64);
+    }
+
+    function isValidAuditEvent(data) {
+      let required = ['id', 'workspaceId', 'invoiceId', 'action', 'actor', 'metadata', 'createdAt'];
+      return hasRequiredFields(required) &&
+        hasOnlyAllowedFields(required) &&
+        isValidString(data.id, 1, 128) &&
+        isValidString(data.workspaceId, 1, 128) &&
+        isValidString(data.invoiceId, 1, 128) &&
+        data.action in ['INVOICE_ANALYZED', 'VOICE_SESSION_MINTED', 'DECISION_RECORDED', 'INVOICE_VOIDED'] &&
+        data.actor in ['system', 'owner'] &&
+        data.metadata is map &&
+        isValidString(data.createdAt, 1, 64);
+    }
+
+    // =========================================================================
+    // Explicit Collection Rules — Strict Server-Only / Client Deny-All
+    // =========================================================================
+
+    // Invoices ledger: contains supplier/buyer GSTINs, financial amounts,
+    // verification verdicts, and approval state. All reads/writes occur strictly
+    // through the Cloud Run Express backend (`@google-cloud/firestore` Admin
+    // SDK / ADC), never from browser or mobile client SDKs.
+    match /invoices/{invoiceId} {
+      allow read, write: if false;
+    }
+
+    // Append-only audit trail: records invoice analyses, live voice session
+    // minting, owner decisions, and voids. Closed to all direct client SDK
+    // access; only the Cloud Run backend Admin SDK may append/read events.
+    match /audit_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Catch-All Defense-in-Depth Default Deny
+    // =========================================================================
+    // Explicitly deny all reads and writes (get, list, create, update, delete)
+    // across any other collection or nested subcollection in `(default)`.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

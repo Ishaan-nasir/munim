@@ -44,6 +44,7 @@
 | **PLANNED (M5)** | Multi-stage non-root `Dockerfile` & Rollback | Planned in `infra/Dockerfile` (`USER node`, `npm ci --omit=dev`) + Cloud Run revision traffic rollback in `infra/setup.sh`. |
 | **NOT FOUND** | GitHub `main` branch protection | Repo currently uses `dev` as default branch and respects local rule *"Never push to main/master directly"*; GitHub server-side branch protection is optional for solo sprint. |
 | **ADVISORY** | PII & Temporary Hackathon Account Lifecycle | Temporary GCP account is deleted ~24h post-hackathon (per `goo.gle/hackathon-account`); use **synthetic** GST/kacha sample bills for public demos rather than real third-party PAN/GSTIN PII. |
+| **INFO** *(Verified during GCP Bootstrap)* | Hackathon Sandbox IAM Scope (`gcplab.me`) | Temporary hackathon account lacks `resourcemanager.projects.setIamPolicy`, so `GEMINI_API_KEY` secret access is granted at the secret-resource level (`roles/secretmanager.secretAccessor`) to the sandbox compute SA while `infra/setup.sh` provisions `munim-run-sa` on standard projects. |
 
 ---
 

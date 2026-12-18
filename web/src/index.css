@@ -1,0 +1,26 @@
+/**
+ * Feature: Munim Archival Ledger Stylesheet (`web/src/index.css`)
+ * Use Cases:
+ * - Defines warm paper surfaces, crisp ledger hairlines, and tabular numeral typography
+ *   aligned with `design-taste-frontend` (no neon, no gradients, no generic card clutter).
+ */
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: #fafaf7;
+    color: #141413;
+  }
+
+  code,
+  pre,
+  .font-mono-tabular {
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
