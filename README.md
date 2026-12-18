@@ -160,8 +160,8 @@ Every check returns a structured result: `{ check, pass, severity, detail }`.
 |---|---|---|
 | 1 | **GSTIN format & mod-36 checksum** | Validates the 15-character structure (2-digit state code, 10-character PAN, entity number, literal `'Z'`, check character) and recomputes the **mod-36 checksum** character. |
 | 2 | **Line-item & grand total arithmetic** | Runs all math in **integer paise** (no floats): `qty × rate = taxable_value`, sum of line items `= subtotal`, and `subtotal + tax_total = grand_total` (allowing ₹1 / 100 paise rounding tolerance). |
-| 3 | **GST rate & CGST/SGST vs IGST rules** | Checks that tax rates fall in valid GST slabs `{0, 5, 12, 18, 28}%` (plus `{0.25, 3}%` for special goods) and enforces intra-state (`CGST = SGST = rate / 2`) vs. inter-state (`IGST = rate`) by comparing supplier and buyer GSTIN state codes against place of supply. |
-| 4 | **Duplicate invoice detection** | Queries **Firestore** for an existing bill matching the same `supplier_gstin` + `invoice_number` to catch double-billing before payment. |
+| 3 | **GST rate & CGST/SGST vs IGST rules** | Checks tax rates against **date-aware GST slabs** (`{0, 0.25, 3, 5, 18, 40}%` from 22 Sep 2025; `{0, 0.25, 3, 5, 12, 18, 28}%` prior) and enforces intra-state (`CGST = SGST`) vs. inter-state (`IGST`) using **Place of Supply** first (falling back to buyer GSTIN state when absent). |
+| 4 | **Duplicate invoice detection** | Queries **Firestore** for existing `APPROVED` or `PENDING_APPROVAL` bills matching the normalized FY-aware supplier GSTIN + invoice number (plus a supplier-name fallback key so tampered GSTIN check digits still match). |
 | 5 | **Amount-in-words verification** | Converts the grand total using a deterministic **Indian numbering system** converter (lakh / crore) and verifies it matches the bill's written amount in words. |
 | 6 | **Supplier historical anomaly** | Compares the grand total against that supplier's prior bills in Firestore once history exists, flagging statistical outliers (e.g. `> mean + 2 SD` or `> 3× median`). |
 
@@ -258,7 +258,7 @@ From [`AGENT.md`](AGENT.md):
 | **Multimodal & structured extraction** | [Gemini API](https://ai.google.dev/) (Vision + Structured Output + Function Calling) | Extracts invoice fields into a strict JSON schema and narrates verified check results in Hindi/English |
 | **Real-time voice** | [Gemini Live API](https://ai.google.dev/) | Low-latency Hindi/English voice conversation grounded in backend verdicts via function calling |
 | **Prompt & schema iteration** | [Google AI Studio](https://aistudio.google.com/) | Prompt tuning and structured-output testing against Indian GST and *kacha* bill samples |
-| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), 5-branch Vectorless Tree advisor, 13-week cash forecast, and Firestore integration |
+| **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | Hosts the deterministic verification engine (`BigInt` integer paise), 5-branch workspace ledger tree advisor, 13-week cash forecast, and Firestore integration |
 | **Frontend & Mobile APK** | [React](https://react.dev/) + [Vite](https://vite.dev/) + [Android APK](android/munim-app.apk) | Voice-first Beige & Forest Green PWA (`Agent`, `Dashboard`, `Documents`, `Receivables`, `GST & Reports`, `Company Brain`) + signed Android APK (`/munim-app.apk`) |
 | **Database** | [Cloud Firestore](https://firebase.google.com/docs/firestore) | Stores extracted invoices, supplier payment history, check outputs, review queue, and timestamped approvals |
 | **Hosting** | [Google Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | Live in `asia-south1` ([`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)) |
@@ -346,11 +346,11 @@ The React + Vite frontend and verification backend are packaged into a single no
 <td valign="top">
 
 - [x] Multimodal bill extraction endpoint with strict JSON Schema (`gemini-decision-2` + `gemini-4-hydrogen` / `gemini-4-neon`)
-- [x] All 6 core checks + 3-Layer GSTIN Shield + Clyve date sanity & TDS 194C/194J checks in `BigInt` paise (21 unit & API tests)
-- [x] Cloud Firestore 5-branch Vectorless Hierarchical Tree (`Payables`, `Receivables`, `GST Filings`, `Company Brain`, `Past Chats`)
-- [x] Metior 3.0 & Clyve v4 financial engines: 13-week cash forecast, MSME s.16 interest, 3-tone Email/WhatsApp reminders, GSTR-3B `Keep/Reverse ITC` toggle, & CA Purchase Register CSV
+- [x] All 6 core checks + 3-Layer GSTIN Shield + Indian date sanity & TDS 194C/194J checks in `BigInt` paise (`24/24` unit & API tests)
+- [x] Cloud Firestore 5-branch ledger tree (`Payables`, `Receivables`, `GST Filings`, `Company Brain`, `Past Chats`)
+- [x] Deterministic cash & GST engines: 13-week cash forecast, MSME s.16 interest, 3-tone Email/WhatsApp reminders, GSTR-3B `Keep/Reverse ITC` toggle, & CA Purchase Register CSV
 - [x] Gemini Live API (`gemini-4-live`) Indian advisor voices (`en-in-advisor-3` / `hi-in-advisor-12`) with 10 `NON_BLOCKING` tools
-- [x] Beige & Forest Green Voice-First UI (pulsating dotted halftone floor, Claude push-over sidebar, Metior desktop platform) + signed [`munim-app.apk`](android/munim-app.apk)
+- [x] Beige & Forest Green Voice-First UI + signed [`munim-app.apk`](android/munim-app.apk)
 - [x] Single-service Cloud Run deployment (`asia-south1`) + [`docs/media/architecture.png`](docs/media/architecture.png)
 
 </td>
@@ -363,6 +363,19 @@ The React + Vite frontend and verification backend are packaged into a single no
 </td>
 </tr>
 </table>
+
+---
+
+## 📊 Verification & Live Eval Accuracy
+
+| Suite | Result | Notes |
+|---|---|---|
+| **Deterministic Engine & Security Tests** (`cd server && npm test`) | **24 / 24 passed** (2 files) | Covers mod-36 GSTIN, `BigInt` paise math, date-aware GST 2.0 slabs (`22 Sep 2025`), Place of Supply precedence, seed integrity, duplicate fallback, CSRF, IDOR & atomic state transitions |
+| **Live Gemini 4 Pipeline Eval** (`cd server && npx tsx scripts/run-eval.ts`) | **15 / 15 passed** | Caught **8 / 8** planted fraud/compliance sample traps, passed **2 / 2** clean GST bills with **0 false alarms**, and passed **5 / 5** extra prompt-injection / *kacha* / GSTIN edge cases |
+
+### Built on / Prior Work
+
+Munim adapts core Indian financial verification patterns originally developed in our earlier compliance architecture (Clyve / Metior)—specifically integer-paise money arithmetic, ISO 7064 mod-36 GSTIN validation, Indian date/TDS rules, MSME s.16 late-payment interest, 13-week cash forecasting, and structured ledger retrieval—and rebuilds them natively onto **Gemini 4** (`gemini-decision-2`, `gemini-4-hydrogen`, `gemini-4-neon`, `gemini-4-live`), **Cloud Firestore**, **Cloud Run (`asia-south1`)**, and Android.
 
 ---
 

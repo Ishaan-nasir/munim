@@ -3,7 +3,7 @@
  * Use Cases:
  * - `GET /api/advisor/summary`: Unified workspace totals, Payables/Receivables w/ MSME interest,
  *   GSTR-3B Keep/Reverse ITC draft, 13-week Cash Insights, Company Brain & Tree index stats.
- * - `POST /api/advisor/ask`: Vectorless Tree RAG Q&A with clickable tree-path citations.
+ * - `POST /api/advisor/ask`: Structured ledger advisor Q&A with clickable source citations.
  * - `GET /api/advisor/export/purchase-register.csv`: 1-tap CA Purchase Register CSV export.
  * - `POST /api/advisor/gst/itc-decision`, `POST /api/advisor/receivables/:id/*`, `/api/advisor/brain`.
  */

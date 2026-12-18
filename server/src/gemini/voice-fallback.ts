@@ -4,8 +4,8 @@
  * - [ADR-003] Automatic Tier-2 voice path when `gemini-4-live` WebSockets are unavailable or for
  *   text/voice chip actions inside the Agent view.
  * - Routes seamlessly across all 10 capabilities (Payables verdict, GST filings & ITC, Unpaid
- *   receivables, 3-tone payment reminder drafts, Cash/Spend Insights, Company Brain, and 5-branch
- *   Vectorless Tree recall), with Indian TTS voice synthesis.
+ *   receivables, 3-tone payment reminder drafts, Cash/Spend Insights, Company Memory, and past chat
+ *   recall), with Indian TTS voice synthesis.
  */
 import {
   type AdvisorCitation,

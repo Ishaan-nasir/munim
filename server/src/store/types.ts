@@ -33,7 +33,11 @@ export interface InvoiceStore {
   saveInvoice(record: InvoiceRecord, auditEvent: AuditEvent): Promise<void>;
   getInvoice(workspaceId: string, invoiceId: string): Promise<InvoiceRecord | null>;
   findByContentHash(workspaceId: string, contentSha256: string): Promise<InvoiceRecord | null>;
-  findDuplicate(workspaceId: string, duplicateKey: string): Promise<DuplicateLookupMatch | null>;
+  findDuplicate(
+    workspaceId: string,
+    duplicateKey: string,
+    fallbackDuplicateKey?: string,
+  ): Promise<DuplicateLookupMatch | null>;
   listSupplierApprovedTotals(workspaceId: string, supplierGstin: string, supplierName: string): Promise<bigint[]>;
   listInvoices(workspaceId: string, limit: number, cursor?: string): Promise<ListInvoicesResult>;
   recordDecision(input: DecisionInput): Promise<DecisionOutput>;

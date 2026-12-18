@@ -17,7 +17,12 @@ import { checkAmountInWords } from './amount-in-words.js';
 import { checkSupplierAnomaly } from './anomaly.js';
 import { checkArithmetic } from './arithmetic.js';
 import { checkInvoiceDateSanity, checkTdsThresholdAdvisory } from './dates.js';
-import { buildDuplicateKey, normaliseInvoiceNumber, resolveDocumentFamily } from './duplicate-key.js';
+import {
+  buildDuplicateKey,
+  buildFallbackDuplicateKey,
+  normaliseInvoiceNumber,
+  resolveDocumentFamily,
+} from './duplicate-key.js';
 import { computeFinancialExposure, type FinancialExposure } from './exposure.js';
 import { checkGstRules } from './gst-rules.js';
 import { checkGstinValidity } from './gstin.js';
@@ -42,6 +47,7 @@ export interface VerificationInput {
 export interface VerificationOutput {
   docFamily: DocumentFamily;
   duplicateKey: string;
+  fallbackDuplicateKey: string;
   invoiceNumberNorm: string;
   grandTotalPaise: number;
   grandTotalFormatted: string;
@@ -71,6 +77,11 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
   const invoiceNumberNorm = normaliseInvoiceNumber(extracted.invoiceNumber);
   const duplicateKey = buildDuplicateKey(
     extracted.supplierGstin,
+    extracted.supplierName,
+    extracted.invoiceNumber,
+    docFamily,
+  );
+  const fallbackDuplicateKey = buildFallbackDuplicateKey(
     extracted.supplierName,
     extracted.invoiceNumber,
     docFamily,
@@ -116,7 +127,7 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
   // Check 6: Supplier historical amount anomaly
   const anomalyCheck = checkSupplierAnomaly(arith.grandTotalPaise, priorApprovedPaise);
 
-  // Check 7 & 8 (Clyve D795 + Sec 194C/194J): Invoice date window & TDS advisory
+  // Check 7 & 8: Invoice date window & TDS advisory
   const dateCheck = checkInvoiceDateSanity(extracted.invoiceDate, docFamily);
   const tdsCheck = checkTdsThresholdAdvisory(arith.grandTotalPaise, priorApprovedPaise);
 
@@ -171,6 +182,7 @@ export function runAllVerificationChecks(input: VerificationInput): Verification
   return {
     docFamily,
     duplicateKey,
+    fallbackDuplicateKey,
     invoiceNumberNorm,
     grandTotalPaise: paiseToSafeNumber(grandTotalPaiseBig),
     grandTotalFormatted: formatPaiseINR(grandTotalPaiseBig),

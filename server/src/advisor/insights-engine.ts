@@ -1,11 +1,9 @@
 /**
- * Feature: Pure-Code Financial Insights, MSME Interest & 13-Week Forecast (`advisor/insights-engine.ts`)
+ * Feature: Deterministic Financial Insights, MSME Interest & 13-Week Forecast (`advisor/insights-engine.ts`)
  * Use Cases:
- * - Ported from Metior 3.0 / Clyve `compliance/msme-interest.ts`, `ledger/cash-forecast.ts`, and
- *   `advisor/loop/pay-first-tools.ts` in exact `BigInt` paise (zero floats).
  * - Computes statutory MSMED Act s.16 late-payment interest (3x RBI Bank Rate), GST cash trapped
  *   on unpaid sales invoices, 13-week cash forecast curves (Likely/Cautious/On-Time), Spend by
- *   Category, Recurring Payees, and Pay-First Bill Priority queue.
+ *   Category, Recurring Payees, and Pay-First Bill Priority queue in exact integer paise.
  */
 import { formatPaiseINR, mulDivRoundHalfUp, paiseToSafeNumber } from '../checks/money.js';
 import { logCall } from '../config/logger.js';
@@ -65,7 +63,7 @@ export interface WorkspaceInsights {
   payFirstQueue: PayFirstBillItem[];
 }
 
-const REVIEW_CEILING_PAISE = 2_500_000n; // ₹25,000 Metior review ceiling
+const REVIEW_CEILING_PAISE = 2_500_000n; // ₹25,000 owner review ceiling
 
 /**
  * Computes MSMED Act s.16 late-payment interest in integer paise: 3x RBI Bank Rate (default 6.75% * 3 = 20.25% p.a.).
@@ -276,7 +274,7 @@ export function computeWorkspaceInsights(input: {
           reason:
             inv.verdict.tier === 'MEDIUM'
               ? 'Caution signal flagged — confirm before release'
-              : 'Exceeds ₹25,000 Metior review ceiling',
+              : 'Exceeds ₹25,000 owner review ceiling',
         };
       }
       return {

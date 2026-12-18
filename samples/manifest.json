@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T07:41:44.759Z",
+  "generatedAt": "2026-12-18T10:00:15.366Z",
   "samples": [
     {
       "id": "01-demo-trap-bad-gstin-duplicate",
@@ -28,11 +28,11 @@
       "id": "03-clean-interstate-igst",
       "filename": "03-clean-interstate-igst.pdf",
       "label": "Clean Inter-State IGST Invoice",
-      "description": "Karnataka (29) to Delhi (07) valid IGST 12% invoice with Rs. 1,12,000 total.",
+      "description": "Karnataka (29) to Delhi (07) valid IGST 18% invoice with Rs. 1,18,000 total.",
       "expectedVerdict": "LOW",
       "expectedFailures": [],
       "mimeType": "application/pdf",
-      "sizeBytes": 2701
+      "sizeBytes": 2703
     },
     {
       "id": "04-trap-arithmetic-inflated",

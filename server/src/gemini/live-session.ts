@@ -88,7 +88,7 @@ export function buildReadOnlyVoiceTools() {
           name: 'get_gst_itc_summary',
           behavior: 'NON_BLOCKING',
           description:
-            'Fetches exact BigInt paise Saved by Munim, Claimable ITC, Blocked ITC, Pending Payables, and Pay-First queue.',
+            'Fetches exact Saved by Munim, Claimable ITC, Blocked ITC, Pending Payables, and Pay-First queue totals.',
           parameters: { type: Type.OBJECT, properties: {} },
         },
         {
@@ -151,7 +151,7 @@ export function buildReadOnlyVoiceTools() {
           name: 'ask_document_advisor',
           behavior: 'NON_BLOCKING',
           description:
-            'Walks the 5-branch Vectorless Hierarchical Tree (Payables, Receivables, GST Filings, Company Brain, Past Chats) to answer any business question with cited sources.',
+            'Searches structured workspace records (Payables, Receivables, GST Filings, Company Memory, Past Chats) to answer any business question with cited sources.',
           parameters: {
             type: Type.OBJECT,
             properties: {

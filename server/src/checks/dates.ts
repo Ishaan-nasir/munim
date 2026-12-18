@@ -1,8 +1,8 @@
 /**
  * Feature: Invoice Date Sanity & TDS Threshold Advisory (`checks/dates.ts`)
  * Use Cases:
- * - Ported from Clyve `validation/checks/dates.ts` (D795): parses ISO, DD/MM/YYYY, DD-Mon-YY
- *   formats, rejects pre-GST (< 2017-07-01) or far-future dates on GST invoices cleanly.
+ * - Parses ISO, DD/MM/YYYY, DD-Mon-YY Indian date formats, rejecting pre-GST (< 2017-07-01)
+ *   or far-future dates on GST invoices cleanly.
  * - Computes deterministic Sec 194C / 194J TDS withholding advisory threshold (>= ₹30,000 single
  *   bill or >= ₹1,00,000 cumulative supplier spend) in `BigInt` paise without LLM math.
  */

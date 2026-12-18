@@ -19,7 +19,11 @@ import { checkSupplierAnomaly } from '../src/checks/anomaly.js';
 import { checkArithmetic } from '../src/checks/arithmetic.js';
 import { renderDeterministicExplanation } from '../src/checks/deterministic-explain.js';
 import { checkInvoiceDateSanity, parseIndianDateUtcMs } from '../src/checks/dates.js';
-import { buildDuplicateKey, normaliseInvoiceNumber } from '../src/checks/duplicate-key.js';
+import {
+  buildDuplicateKey,
+  buildFallbackDuplicateKey,
+  normaliseInvoiceNumber,
+} from '../src/checks/duplicate-key.js';
 import { computeFinancialExposure } from '../src/checks/exposure.js';
 import { computeMsmeInterestPaise, computeTrappedGstPaise } from '../src/advisor/insights-engine.js';
 import { buildWorkspaceTreeIndex, walkTreeForQuery } from '../src/advisor/tree-index.js';
@@ -38,6 +42,10 @@ import {
 } from '../src/checks/money.js';
 import { verifyExplanationNumerals } from '../src/checks/numeral-guard.js';
 import { runAllVerificationChecks } from '../src/checks/run-checks.js';
+import {
+  buildDemoBaselineInvoices,
+  MemoryFileInvoiceStore,
+} from '../src/store/memory-file-store.js';
 import type { ExtractedInvoice, TriageResult } from '../src/schemas/invoice.js';
 
 const VALID_DELHI_GSTIN = `07AABCS1429B1Z${computeGstinCheckDigit('07AABCS1429B1Z')}`;
@@ -382,5 +390,131 @@ describe('End-to-end verdict, numeralGuard & deterministic fallback explanation'
     expect(tree.branchCounts.pastChats).toBe(1);
     const walked = walkTreeForQuery(tree, 'What did we discuss in previous chat about Sharma?');
     expect(walked[0]?.branch).toBe('past_chats');
+  });
+
+  it('enforces date-aware GST 2.0 slabs (effective 22 Sep 2025) and Place of Supply precedence', () => {
+    // Pre-reform date (21 Sep 2025): 12% and 28% valid; 40% invalid
+    const pre12 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-21',
+      gstRatePct: '12%',
+      cgstAmount: '2,520.00',
+      sgstAmount: '2,520.00',
+      taxTotal: '5,040.00',
+      grandTotal: '47,040.00',
+    });
+    expect(checkGstRules(pre12, 'gst_tax_invoice', 4200000n, 504000n).pass).toBe(true);
+
+    const pre40 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-21',
+      gstRatePct: '40%',
+      cgstAmount: '8,400.00',
+      sgstAmount: '8,400.00',
+      taxTotal: '16,800.00',
+      grandTotal: '58,800.00',
+    });
+    expect(checkGstRules(pre40, 'gst_tax_invoice', 4200000n, 1680000n).pass).toBe(false);
+
+    // Post-reform GST 2.0 date (22 Sep 2025 and Dec 2026): 18% and 40% valid; 12% and 28% rejected
+    const post40 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-22',
+      gstRatePct: '40%',
+      cgstAmount: '8,400.00',
+      sgstAmount: '8,400.00',
+      taxTotal: '16,800.00',
+      grandTotal: '58,800.00',
+    });
+    expect(checkGstRules(post40, 'gst_tax_invoice', 4200000n, 1680000n).pass).toBe(true);
+
+    const post12 = makeValidIntraInvoice({
+      invoiceDate: '2026-12-18',
+      gstRatePct: '12%',
+      cgstAmount: '2,520.00',
+      sgstAmount: '2,520.00',
+      taxTotal: '5,040.00',
+      grandTotal: '47,040.00',
+    });
+    const post12Res = checkGstRules(post12, 'gst_tax_invoice', 4200000n, 504000n);
+    expect(post12Res.pass).toBe(false);
+    expect(post12Res.detail).toContain('from 22 Sep 2025');
+
+    // Place of Supply precedence: Delhi supplier (07), Delhi buyer GSTIN (07),
+    // but Place of Supply is Maharashtra (27) -> must charge IGST, not CGST+SGST.
+    const posOverridesBuyerCgst = makeValidIntraInvoice({
+      buyerGstin: VALID_DELHI_BUYER,
+      placeOfSupply: 'Maharashtra (27)',
+    });
+    const posWrong = checkGstRules(posOverridesBuyerCgst, 'gst_tax_invoice', 4200000n, 756000n);
+    expect(posWrong.pass).toBe(false);
+    expect(posWrong.detail).toContain('Inter-state supply (state 07 -> 27)');
+
+    const posOverridesBuyerIgst = makeValidIntraInvoice({
+      buyerGstin: VALID_DELHI_BUYER,
+      placeOfSupply: 'Maharashtra (27)',
+      cgstAmount: '0',
+      sgstAmount: '0',
+      igstAmount: '7,560.00',
+    });
+    expect(checkGstRules(posOverridesBuyerIgst, 'gst_tax_invoice', 4200000n, 756000n).pass).toBe(true);
+
+    // Fallback to buyer GSTIN state when Place of Supply is absent
+    const noPosInter = makeValidIntraInvoice({
+      buyerGstin: VALID_MH_BUYER,
+      placeOfSupply: '',
+      cgstAmount: '0',
+      sgstAmount: '0',
+      igstAmount: '7,560.00',
+    });
+    expect(checkGstRules(noPosInter, 'gst_tax_invoice', 4200000n, 756000n).pass).toBe(true);
+  });
+
+  it('produces seed baseline records whose GSTINs, check lists, and verdicts match runAllVerificationChecks (B1/B3)', () => {
+    const seeds = buildDemoBaselineInvoices('demo-smb-01');
+    expect(seeds.length).toBe(4);
+
+    // Chronological order for historical totals parity
+    const chrono = [...seeds].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (let i = 0; i < chrono.length; i += 1) {
+      const rec = chrono[i]!;
+      expect(isValidGstinChecksum(rec.supplierGstin)).toBe(true);
+      expect(rec.checks.length).toBeGreaterThanOrEqual(8);
+
+      const priorApprovedPaise = chrono
+        .slice(0, i)
+        .filter((p) => p.supplierGstin === rec.supplierGstin)
+        .map((p) => BigInt(p.grandTotalPaise));
+
+      const rerun = runAllVerificationChecks({
+        extracted: rec.extracted,
+        triage: rec.triage,
+        duplicateMatch: null,
+        priorApprovedPaise,
+      });
+
+      expect(rec.verdict.tier).toBe(rerun.verdict.tier);
+      expect(rec.verdict.score).toBe(rerun.verdict.score);
+      expect(rec.checks.map((c) => ({ check: c.check, pass: c.pass, severity: c.severity }))).toEqual(
+        rerun.checks.map((c) => ({ check: c.check, pass: c.pass, severity: c.severity })),
+      );
+    }
+  });
+
+  it('catches duplicate invoice via fallback supplier-name key even when GSTIN check digit is tampered', async () => {
+    const store = new MemoryFileInvoiceStore(null);
+    await store.seedDemoBaseline('demo-smb-01', true);
+
+    const primaryKey = buildDuplicateKey(
+      '07AABCS1429B1Z3',
+      'Shree Balaji Traders',
+      'INV-2026-0418',
+      'gst_tax_invoice',
+    );
+    const fallbackKey = buildFallbackDuplicateKey(
+      'Shree Balaji Traders',
+      'INV-2026-0418',
+      'gst_tax_invoice',
+    );
+    const match = await store.findDuplicate('demo-smb-01', primaryKey, fallbackKey);
+    expect(match).not.toBeNull();
+    expect(match?.existingInvoiceId).toBe('inv_seed_demo-smb-01_balaji_0418');
   });
 });

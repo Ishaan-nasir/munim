@@ -2,7 +2,7 @@
  * Feature: Synthetic Indian Supplier Bill & Trap Fabricator (`scripts/fabricate-demo-bills.mjs`)
  * Use Cases:
  * - Generates 10 synthetic, 100% PII-free Indian GST invoices and kacha bills in `/samples/`
- *   using Munim's exact mod-36 GSTIN math and Tally-style layouts adapted from CLYVE.
+ *   using Munim's exact mod-36 GSTIN math and Tally-style invoice layouts.
  * - Includes the 60-second sprint demo bill (`01-demo-trap-bad-gstin-duplicate.pdf`), clean bills,
  *   planted arithmetic/GST-split/words traps, a Purchase Order decoy, an unusual amount spike,
  *   and a prompt-injection trap bill for automated testing and live judge demos.
@@ -207,7 +207,7 @@ const SAMPLES = [
   {
     id: '03-clean-interstate-igst',
     label: 'Clean Inter-State IGST Invoice',
-    description: 'Karnataka (29) to Delhi (07) valid IGST 12% invoice with Rs. 1,12,000 total.',
+    description: 'Karnataka (29) to Delhi (07) valid IGST 18% invoice with Rs. 1,18,000 total.',
     expectedVerdict: 'LOW',
     expectedFailures: [],
     spec: {
@@ -221,11 +221,11 @@ const SAMPLES = [
       placeOfSupply: 'Delhi (07)',
       lineItems: [{ description: '3-Phase MCB Distribution Box', hsn: '8537', qty: 40, rate: 2500, taxable: 100000 }],
       subtotal: 100000,
-      gstRateLabel: '12%',
-      igst: 12000,
-      igstPct: '12%',
-      grandTotal: 112000,
-      amountInWords: 'Rupees One Lakh Twelve Thousand Only',
+      gstRateLabel: '18%',
+      igst: 18000,
+      igstPct: '18%',
+      grandTotal: 118000,
+      amountInWords: 'Rupees One Lakh Eighteen Thousand Only',
     },
   },
   {

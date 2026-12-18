@@ -180,7 +180,11 @@ export function buildInvoicesRouter(): Router {
         });
 
         const [duplicateMatch, priorApprovedPaise, workspaceInvoices] = await Promise.all([
-          store.findDuplicate(workspaceId, tempPreChecks.duplicateKey),
+          store.findDuplicate(
+            workspaceId,
+            tempPreChecks.duplicateKey,
+            tempPreChecks.fallbackDuplicateKey,
+          ),
           store.listSupplierApprovedTotals(
             workspaceId,
             extraction.extracted.supplierGstin ?? '',

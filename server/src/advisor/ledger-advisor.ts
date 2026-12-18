@@ -1,11 +1,11 @@
 /**
- * Feature: Clyve-Inspired Persistent Multi-Document Tree Advisor (`advisor/ledger-advisor.ts`)
+ * Feature: Persistent Multi-Document Ledger Advisor (`advisor/ledger-advisor.ts`)
  * Use Cases:
  * - Aggregates Payables, Receivables (w/ MSMED Act s.16 compound interest & trapped GST),
- *   GSTR-1/3B Filings (w/ Clyve v4 live `Keep/Reverse ITC` override), Cash Insights & 13-week
- *   Forecast, and Company Brain memory in exact `BigInt` paise.
- * - Traverses the 4-branch Vectorless Hierarchical Tree Index (`tree-index.ts`) with clickable
- *   tree-path citations, Metior `askNext` follow-ups, `numeralGuard`, and RFC-4180 CSV export.
+ *   GSTR-1/3B Filings (w/ live `Keep/Reverse ITC` override), Cash Insights & 13-week
+ *   Forecast, and Company Memory in exact integer paise.
+ * - Traverses the structured 5-branch Workspace Tree Index (`tree-index.ts`) with clickable
+ *   tree-path citations, contextual follow-ups, numeral verification, and RFC-4180 CSV export.
  * - Drafts human-in-the-loop payment reminder emails & WhatsApp messages in 3 tones.
  */
 import { computeFinancialExposure } from '../checks/exposure.js';
@@ -246,7 +246,7 @@ export function resolveInvoiceExposure(inv: InvoiceRecord): FinancialExposureSum
 
 /**
  * Computes workspace-wide Payables, Receivables w/ MSME interest, GSTR-3B Keep/Reverse ITC,
- * 13-week Cash Forecast, Company Brain facts, and Vectorless Tree index stats.
+ * 13-week Cash Forecast, Company Memory facts, and structured tree index stats.
  */
 export function buildWorkspaceFinancialSummary(
   invoices: readonly InvoiceRecord[],
@@ -320,7 +320,7 @@ export function buildWorkspaceFinancialSummary(
       savedByMunimBig += riskBig > 0n ? riskBig : inv.verdict.tier === 'HIGH' ? grandBig : 0n;
     }
 
-    // Clyve v4 GSTR-3B Keep / Reverse ITC accounting (non-rejected GST invoices)
+    // GSTR-3B Keep / Reverse ITC accounting (non-rejected GST invoices)
     if (inv.status !== 'REJECTED' && inv.docFamily === 'gst_tax_invoice' && taxBig > 0n) {
       const defaultEligible = inv.verdict.tier === 'LOW' && BigInt(exp.blockedItcPaise) === 0n;
       const override = itcDecisions[inv.id];
@@ -705,7 +705,7 @@ export function renderPurchaseRegisterCsv(
 }
 
 /**
- * Answers natural-language Hinglish/English queries across the entire 4-branch Vectorless Tree.
+ * Answers natural-language Hinglish/English queries across the structured 5-branch ledger index.
  */
 export async function askWorkspaceAdvisor(input: {
   question: string;
@@ -1000,13 +1000,13 @@ export async function askWorkspaceAdvisor(input: {
     const interaction = await withTimeout(
       ai.interactions.create({
         model: chosenModel,
-        system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot powered by a 4-branch Vectorless Hierarchical Workspace Tree (Payables, Receivables, GST Filings, Company Brain).
+        system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot grounded in the workspace ledger tree (Payables, Receivables, GST Filings, Company Memory, Past Chats).
 RULES:
 - Match the owner's language warmly and naturally (conversational Hinglish when Hindi/Hinglish words are used, clear Indian English otherwise).
 - Quote ONLY exact numbers, dates, ARN codes, GSTINs, and invoice numbers present in the JSON below. Never compute new math.
 - If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for 1-tap review & send (never say it was sent automatically).
 - Keep answers crisp (2-4 human sentences, no markdown noise).`,
-        input: `Owner question: "${question}"\n\nVerified Vectorless Tree + Engine JSON:\n${JSON.stringify(contextPayload)}`,
+        input: `Owner question: "${question}"\n\nVerified Workspace Records JSON:\n${JSON.stringify(contextPayload)}`,
         generation_config: {
           thinking_level: THINKING_LEVELS.explain,
           temperature: 0.2,

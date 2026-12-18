@@ -1,11 +1,10 @@
 /**
- * Feature: Vectorless Hierarchical 4-Branch Workspace Tree Index (`advisor/tree-index.ts`)
+ * Feature: Structured 5-Branch Workspace Index (`advisor/tree-index.ts`)
  * Use Cases:
- * - Implements Clyve Stage 0b insight ("Vectorless hierarchical retrieval over structured trees
- *   beats flat vector chunking on Indian financial ledgers while blocking untrusted docTitle
- *   prompt injection per Law 8").
- * - Indexes 4 structured branches: `Payables`, `Receivables`, `GST Filings`, and `Company Brain`
- *   from verified Firestore records so Gemini 4 and Engine X-Ray traverse exact paths.
+ * - Traverses structured financial records directly instead of lossy chunk embeddings while
+ *   treating all document text strictly as data (blocking prompt-injection strings).
+ * - Indexes 5 branches: `Payables`, `Receivables`, `GST Filings`, `Company Brain`, and `Past Chats`
+ *   from verified Firestore records with exact tree-path citations.
  */
 import { logCall } from '../config/logger.js';
 import type { InvoiceRecord } from '../schemas/invoice.js';
