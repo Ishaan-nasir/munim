@@ -143,7 +143,7 @@ export function OnboardingWizard({ profile, userName, onCompleted }: OnboardingW
   };
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F2EA] px-4 py-8 text-[#141A16]">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F5F1] px-4 py-8 text-[#141A16]">
       <div className="w-full max-w-xl rounded-[30px] border border-[#0F3321]/10 bg-white p-6 shadow-[0_18px_48px_rgba(15,51,33,0.08)] sm:p-8">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

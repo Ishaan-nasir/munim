@@ -261,7 +261,7 @@ export function SettingsView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
@@ -285,7 +285,7 @@ export function SettingsView({
         </button>
       </header>
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-5">
           {error && (
             <div className="rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B3261E]">

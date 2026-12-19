@@ -164,7 +164,7 @@ export function AgentView({
   const hasMessages = messages.length > 0 || Boolean(liveReminderDraft);
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="relative flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       {/* Minimal Claude/Gemini Top Header */}
       <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
@@ -252,7 +252,7 @@ export function AgentView({
       </header>
 
       {/* Main Scrollable Stage */}
-      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-48">
+      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-48 sm:px-8 lg:pb-44">
         <div className="mx-auto flex min-h-full max-w-2xl flex-col">
           {inputMode === 'voice' || isVoiceLive ? (
             /* Uncluttered Live Voice Focus State */
@@ -338,7 +338,7 @@ export function AgentView({
             <div className="my-auto flex flex-col justify-between py-6">
               <div className="mx-auto mt-4 flex flex-col items-center text-center">
                 <MunimMark size={52} />
-                <h1 className="mt-4 text-[26px] font-semibold tracking-tight text-[#161B17] sm:text-3xl">
+                <h1 className="font-greeting mt-4 text-[28px] font-normal tracking-tight text-[#111714] sm:text-[34px]">
                   Where should we start?
                 </h1>
                 <p className="mt-1.5 text-xs text-[#6B6559]">
@@ -529,10 +529,10 @@ export function AgentView({
           className="h-48 sm:h-56"
         />
 
-        {/* Interactive Controls Floating Above the 3D Acoustic Wave & Mobile Pill Dock */}
-        <div className="pointer-events-auto absolute inset-x-0 bottom-[86px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-5">
+        {/* Interactive Controls Floating Cleanly Above the Flush Bottom Bar (zero pill-on-pill) */}
+        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-5">
           {/* Floating Input Capsule (+ · Ask Munim... · Mic · Live Voice Orb) */}
-          <div className="relative flex items-center gap-2 rounded-[30px] border border-[#0F3321]/10 bg-white/95 px-2.5 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)] backdrop-blur-md">
+          <div className="relative flex items-center gap-2 rounded-[30px] border border-[#111714]/[0.08] bg-white/96 px-2.5 py-2 shadow-[0_10px_30px_rgba(15,51,33,0.09)] backdrop-blur-md">
             {/* Hidden Camera & File Inputs */}
             <input
               ref={cameraInputRef}

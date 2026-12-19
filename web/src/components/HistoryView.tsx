@@ -37,7 +37,7 @@ export function HistoryView({
   reviewQueueCount = 0,
 }: HistoryViewProps) {
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <PageTopBar
         title="History & Audit Trail"
         eyebrow="Timestamped Decisions"
@@ -48,7 +48,7 @@ export function HistoryView({
         reviewQueueCount={reviewQueueCount}
       />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-2.5">
           {entries.length === 0 ? (
             <div className="flex flex-col items-center rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] px-6 py-12 text-center">

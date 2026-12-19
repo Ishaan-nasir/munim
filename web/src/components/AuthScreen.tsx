@@ -84,8 +84,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   };
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-[#F6F2EA] px-4 py-8 text-[#141A16]">
-      <div className="grid w-full max-w-4xl overflow-hidden rounded-[32px] border border-[#0F3321]/10 bg-white shadow-[0_22px_56px_rgba(15,51,33,0.09)] lg:grid-cols-12">
+    <div className="flex min-h-[100dvh] items-center justify-center overflow-x-hidden bg-[#F6F5F1] px-4 py-8 text-[#111714]">
+      <div className="munim-rise grid w-full max-w-4xl overflow-hidden rounded-[32px] border border-[#111714]/[0.07] bg-white shadow-[0_22px_56px_rgba(15,51,33,0.08)] lg:grid-cols-12">
         {/* Desktop Left Editorial Brand Panel */}
         <div className="munim-hero-forest hidden flex-col justify-between p-8 text-[#F5EFE6] lg:col-span-5 lg:flex">
           <div>
@@ -273,13 +273,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               </span>
             </div>
 
-            <div className="mt-2.5 grid gap-1.5 text-[11px] sm:grid-cols-2">
+            <div className="mt-2.5 grid gap-1.5 text-[11px] sm:grid-cols-12">
               <button
                 type="button"
                 onClick={() => copyText(DEMO_EMAIL, 'email')}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#0F3321]/10 bg-white px-2.5 py-1.5 text-left hover:bg-[#FAF8F4]"
+                className="munim-press flex items-center justify-between gap-2 rounded-xl border border-[#0F3321]/10 bg-white px-3 py-1.5 text-left hover:bg-[#FAF9F6] sm:col-span-7"
               >
-                <span className="font-mono-tabular truncate text-[#141A16]">{DEMO_EMAIL}</span>
+                <span className="font-code-id text-[11px] text-[#111714]">{DEMO_EMAIL}</span>
                 {copiedField === 'email' ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
                 ) : (
@@ -289,9 +289,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <button
                 type="button"
                 onClick={() => copyText(DEMO_CODE_HINT, 'pass')}
-                className="flex items-center justify-between gap-2 rounded-xl border border-[#0F3321]/10 bg-white px-2.5 py-1.5 text-left hover:bg-[#FAF8F4]"
+                className="munim-press flex items-center justify-between gap-2 rounded-xl border border-[#0F3321]/10 bg-white px-3 py-1.5 text-left hover:bg-[#FAF9F6] sm:col-span-5"
               >
-                <span className="font-mono-tabular truncate text-[#141A16]">{DEMO_CODE_HINT}</span>
+                <span className="font-code-id text-[11px] text-[#111714]">{DEMO_CODE_HINT}</span>
                 {copiedField === 'pass' ? (
                   <Check className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
                 ) : (

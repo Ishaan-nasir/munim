@@ -102,7 +102,7 @@ export function ReceivablesView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <PageTopBar
         title="Receivables"
         eyebrow="Collections & Bank Credit Matches"
@@ -123,7 +123,7 @@ export function ReceivablesView({
         }
       />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-5xl space-y-5">
           {/* Verified Bank Credit Match Banner (Clyve v3 alert-match) */}
           {pendingCreditMatches.map((al) => (

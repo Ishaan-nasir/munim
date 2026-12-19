@@ -47,7 +47,7 @@ export function CompanyBrainVendorsView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <PageTopBar
         title="Business Memory"
         eyebrow="Rules & Supplier Watchlist"
@@ -68,7 +68,7 @@ export function CompanyBrainVendorsView({
         }
       />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Persistent Business Rules */}
           <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5 lg:col-span-5">

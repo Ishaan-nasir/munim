@@ -48,7 +48,7 @@ export function GstReportsView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <PageTopBar
         title="GST & ITC"
         eyebrow="Returns & Input Tax Credit"
@@ -79,7 +79,7 @@ export function GstReportsView({
         }
       />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-5xl space-y-5">
           {/* Net Computation Band */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -34,7 +34,7 @@ export function ReviewQueueView({
   const items = (queue?.items ?? []).filter((item) => filter === 'all' || item.kind === filter);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
       <PageTopBar
         title={`Review Queue (${queue?.totalCount ?? 0})`}
         eyebrow="Action Required"
@@ -43,7 +43,7 @@ export function ReviewQueueView({
         onOpenSettings={onOpenSettings}
       />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-4">
           <div className="flex flex-wrap gap-2">
             {[

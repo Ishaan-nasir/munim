@@ -48,7 +48,7 @@ export function PageTopBar({
               {eyebrow}
             </p>
           )}
-          <h1 className="font-display truncate text-xl font-semibold tracking-tight text-[#141A16] sm:text-2xl">
+          <h1 className="font-display truncate text-xl font-bold tracking-tight text-[#111714] sm:text-2xl">
             {title}
           </h1>
           {subtitle && (

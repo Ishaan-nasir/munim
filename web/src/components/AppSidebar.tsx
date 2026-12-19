@@ -90,12 +90,12 @@ export function AppSidebar({
   const recents = chats.filter((c) => !c.starred);
 
   return (
-    <aside className="flex h-full w-full flex-col bg-[#F1ECE2] text-[#161B17]">
+    <aside className="flex h-full w-full flex-col bg-[#F1F0EB] text-[#111714]">
       {/* Brand Header with Search & Mobile Close */}
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div className="flex items-center gap-2.5">
           <MunimMark size={28} />
-          <span className="font-display text-xl font-semibold text-[#14532D]">Munim</span>
+          <span className="font-display text-[19px] font-extrabold tracking-tight text-[#0F3321]">Munim</span>
         </div>
         <div className="flex items-center gap-1">
           <button

@@ -1,122 +1,214 @@
 /**
- * Feature: Munim Archival Beige & Forest Green Design System (`web/src/index.css`)
+ * Feature: Munim Flagship Typography, Clean Alabaster + Deep Forest System & Motion (`web/src/index.css`)
  * Use Cases:
- * - Warm Beige (#F5EFE6 / #FBF8F3) + Deep Forest Green (#1B5E3A / #14532D) palette.
- * - Sweeping arched dotted halftone floor (`.munim-dot-wave`) modeled on the voice agent canvas,
- *   breathing organically when idle and accelerating smoothly when live voice is active.
- * - Fluid drawer transitions, subtle message entrance, and animated voice equalizer bars.
+ * - Clean geometric fintech sans (`Manrope` display/numerals + `Inter` UI copy) with quiet
+ *   `Fraunces` serif reserved strictly for the Advisor greeting.
+ * - Hardware-accelerated sideways view transitions, sliding bottom-bar pill, staggered card rises,
+ *   glowing-dot bar growth, and semi-circular gauge arc sweep (all `prefers-reduced-motion` safe).
  */
 @import "tailwindcss";
 
 @layer base {
   html,
   body {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #f6f2ea;
-    color: #141a16;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    background-color: #f6f5f1;
+    color: #111714;
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   code,
   pre,
-  .font-mono-tabular {
+  .font-code-id {
     font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
 
   :focus-visible {
-    outline: 2px solid #14532d;
+    outline: 2px solid #0f3321;
     outline-offset: 2px;
   }
 }
 
+/* Primary display & heading font: crisp geometric fintech sans (NO serif on numbers/balances) */
 .font-display {
+  font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
+  letter-spacing: -0.032em;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+/* Reserved ONLY for the quiet Claude-style Advisor greeting */
+.font-greeting {
   font-family: 'Fraunces', Georgia, serif;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
+}
+
+/* Crisp proportional tabular numerals for ALL ₹ currency figures */
+.font-num,
+.font-mono-tabular {
+  font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial Elevated Surfaces (synthesizing Warm Cream + Deep Forest + Stacked Card depth) */
+/* Editorial Elevated Surfaces */
 .munim-card {
   background-color: #ffffff;
-  border: 1px solid rgba(15, 51, 33, 0.07);
+  border: 1px solid rgba(17, 23, 20, 0.055);
   border-radius: 26px;
-  box-shadow: 0 10px 30px rgba(15, 51, 33, 0.045), 0 1px 2px rgba(15, 51, 33, 0.03);
+  box-shadow:
+    0 8px 26px rgba(15, 51, 33, 0.042),
+    0 1px 2px rgba(15, 51, 33, 0.025);
 }
 
 .munim-hero-forest {
-  background: radial-gradient(circle at 86% 14%, rgba(200, 240, 94, 0.14), transparent 46%),
-    linear-gradient(145deg, #0d3522 0%, #14532d 55%, #1b603d 100%);
-  box-shadow: 0 18px 42px rgba(13, 53, 34, 0.22);
+  background:
+    radial-gradient(circle at 92% 8%, rgba(200, 240, 94, 0.2), transparent 44%),
+    radial-gradient(circle at 6% 96%, rgba(45, 168, 92, 0.24), transparent 46%),
+    linear-gradient(155deg, #0b2d1d 0%, #12482c 52%, #195e39 100%);
+  box-shadow:
+    0 20px 44px rgba(11, 45, 29, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-.munim-dock-shadow {
-  box-shadow: 0 14px 36px rgba(13, 53, 34, 0.34), 0 2px 8px rgba(13, 53, 34, 0.16);
+.munim-analytics-dark {
+  background:
+    radial-gradient(circle at 82% 16%, rgba(200, 240, 94, 0.12), transparent 46%),
+    linear-gradient(160deg, #0f3a25 0%, #154e32 58%, #0d3220 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .munim-bank-card-primary {
-  background: linear-gradient(135deg, #0e3824 0%, #1a5c3a 65%, #1f6b43 100%);
-  box-shadow: 0 12px 28px rgba(14, 56, 36, 0.22);
+  background:
+    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.14), transparent 48%),
+    linear-gradient(135deg, #0c3320 0%, #175736 62%, #1e6b43 100%);
+  box-shadow:
+    0 14px 30px rgba(12, 51, 32, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .munim-bank-card-secondary {
-  background: linear-gradient(135deg, #c9a55c 0%, #d8ba76 55%, #b89146 100%);
-  box-shadow: 0 10px 22px rgba(146, 108, 36, 0.18);
+  background:
+    radial-gradient(circle at 88% 15%, rgba(255, 248, 220, 0.35), transparent 50%),
+    linear-gradient(135deg, #c9a55c 0%, #dfc27e 52%, #b68e42 100%);
+  box-shadow:
+    0 10px 24px rgba(146, 108, 36, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
-/* Signature arched halftone dotted wave at the bottom of the Agent canvas */
-@keyframes munimDotBreathe {
-  0%,
-  100% {
-    transform: translateY(6px) scaleY(0.96);
-    opacity: 0.72;
+/* Tactile button press */
+.munim-press {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.munim-press:active {
+  transform: scale(0.965);
+}
+
+/* Directional sideways page transitions when switching tabs */
+@keyframes munimSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
   }
-  50% {
-    transform: translateY(-4px) scaleY(1.04);
-    opacity: 0.95;
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
-@keyframes munimDotLive {
-  0%,
-  100% {
-    transform: translateY(2px) scaleY(0.95) scaleX(0.99);
-    opacity: 0.85;
+@keyframes munimSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
   }
-  50% {
-    transform: translateY(-10px) scaleY(1.08) scaleX(1.02);
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.munim-slide-right {
+  animation: munimSlideFromRight 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.munim-slide-left {
+  animation: munimSlideFromLeft 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Staggered card rise entrance */
+@keyframes munimCardRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.munim-rise {
+  animation: munimCardRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.munim-delay-1 {
+  animation-delay: 45ms;
+}
+
+.munim-delay-2 {
+  animation-delay: 95ms;
+}
+
+.munim-delay-3 {
+  animation-delay: 145ms;
+}
+
+.munim-delay-4 {
+  animation-delay: 195ms;
+}
+
+/* Animated vertical spend bars */
+@keyframes munimBarGrow {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
     opacity: 1;
   }
 }
 
-.munim-dot-wave-wrap {
-  position: relative;
-  pointer-events: none;
-  overflow: hidden;
-}
-
-.munim-dot-wave {
-  background-image:
-    radial-gradient(circle, rgba(21, 128, 61, 0.56) 1.55px, transparent 1.7px),
-    radial-gradient(circle, rgba(20, 83, 45, 0.34) 1.15px, transparent 1.3px);
-  background-size: 10px 10px, 14px 14px;
-  background-position: 0 0, 5px 5px;
-  -webkit-mask-image: radial-gradient(76% 96% at 50% 100%, #000 18%, rgba(0, 0, 0, 0.65) 56%, transparent 94%);
-  mask-image: radial-gradient(76% 96% at 50% 100%, #000 18%, rgba(0, 0, 0, 0.65) 56%, transparent 94%);
-  animation: munimDotBreathe 5.5s ease-in-out infinite;
+.munim-bar-grow {
   transform-origin: center bottom;
+  animation: munimBarGrow 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.munim-dot-wave.is-live {
-  background-image:
-    radial-gradient(circle, rgba(21, 128, 61, 0.85) 1.75px, transparent 1.9px),
-    radial-gradient(circle, rgba(16, 185, 129, 0.55) 1.25px, transparent 1.4px);
-  animation: munimDotLive 1.6s ease-in-out infinite;
+/* Animated semi-circular gauge sweep */
+@keyframes munimArcSweep {
+  from {
+    stroke-dashoffset: 240;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
+.munim-arc-sweep {
+  animation: munimArcSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Subtle voice orb pulse */
 @keyframes munimOrbPulse {
   0% {
     transform: scale(0.92);
@@ -166,22 +258,34 @@
   animation: munimFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Smooth sliding tab bar pill transition */
+.munim-nav-pill {
+  transition:
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease;
+}
+
 .munim-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
 .munim-scroll::-webkit-scrollbar-thumb {
-  background: #d9cfbe;
+  background: #d6d3cb;
   border-radius: 9999px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .munim-dot-wave,
-  .munim-dot-wave.is-live,
+  .munim-slide-right,
+  .munim-slide-left,
+  .munim-rise,
+  .munim-bar-grow,
+  .munim-arc-sweep,
   .munim-orb-ring,
   .munim-wave-bar,
-  .munim-fade-up {
+  .munim-fade-up,
+  .munim-nav-pill {
     animation: none !important;
+    transition: none !important;
   }
 }

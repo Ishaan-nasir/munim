@@ -84,6 +84,7 @@ export function App() {
   const [rules, setRules] = useState<ComplianceRulePack[]>([]);
 
   const [activeSection, setActiveSection] = useState<NavSection>('agent');
+  const [slideDir, setSlideDir] = useState<'left' | 'right' | 'none'>('none');
   const [navStack, setNavStack] = useState<NavSection[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -321,9 +322,29 @@ export function App() {
     voiceCtrlRef.current?.setVoiceId(voiceId);
   }, [voiceId]);
 
+  const SECTION_ORDER: NavSection[] = [
+    'agent',
+    'dashboard',
+    'documents',
+    'receivables',
+    'queue',
+    'gst',
+    'brain',
+    'history',
+    'settings',
+  ];
+
+  const transitionToSection = (next: NavSection) => {
+    if (next === activeSection) return;
+    const prevIdx = SECTION_ORDER.indexOf(activeSection);
+    const nextIdx = SECTION_ORDER.indexOf(next);
+    setSlideDir(nextIdx >= prevIdx ? 'right' : 'left');
+    setActiveSection(next);
+  };
+
   const navigateTopLevel = (sec: NavSection) => {
     setNavStack([]);
-    setActiveSection(sec);
+    transitionToSection(sec);
     setMobileDrawerOpen(false);
   };
 
@@ -331,7 +352,7 @@ export function App() {
     if (sec !== activeSection) {
       setNavStack((prev) => [...prev.slice(-4), activeSection]);
     }
-    setActiveSection(sec);
+    transitionToSection(sec);
     setMobileDrawerOpen(false);
   };
 
@@ -340,7 +361,7 @@ export function App() {
       if (prev.length === 0) return prev;
       const next = [...prev];
       const target = next.pop()!;
-      setActiveSection(target);
+      transitionToSection(target);
       return next;
     });
   };
@@ -690,7 +711,7 @@ export function App() {
 
       {/* Main Workspace Stage */}
       <main
-        className={`relative z-40 flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative z-40 flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#F6F5F1] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           mobileDrawerOpen
             ? 'translate-x-[272px] scale-[0.94] rounded-[28px] border border-[#DFD5C2] shadow-2xl lg:translate-x-0 lg:scale-100 lg:rounded-none lg:border-0 lg:shadow-none'
             : ''
@@ -772,7 +793,16 @@ export function App() {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div
+          key={activeSection}
+          className={`min-h-0 flex-1 overflow-hidden ${
+            slideDir === 'right'
+              ? 'munim-slide-right'
+              : slideDir === 'left'
+                ? 'munim-slide-left'
+                : ''
+          }`}
+        >
           {activeSection === 'agent' && (
             <AgentView
               messages={chatMessages}
@@ -931,65 +961,95 @@ export function App() {
           )}
         </div>
 
-        {/* Mobile Floating Dark Forest Pill Dock (<1024px) — Ref 1 & Ref 3 synthesis */}
-        <nav
-          aria-label="Mobile quick dock"
-          className="munim-dock-shadow fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-md items-center justify-between gap-1 rounded-full bg-[#0F3321] px-2 py-1.5 lg:hidden"
-        >
-          {(
-            [
-              { id: 'agent', label: 'Advisor', icon: MessageSquareText, badge: 0 },
-              { id: 'dashboard', label: 'Home', icon: LayoutDashboard, badge: 0 },
-              {
-                id: 'documents',
-                label: 'Bills',
-                icon: FileCheck2,
-                badge: summary?.pendingCount ?? 0,
-              },
-              {
-                id: 'receivables',
-                label: 'Dues',
-                icon: ReceiptIndianRupee,
-                badge: summary?.receivablesSummary.overdueCount ?? 0,
-              },
-            ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeSection === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => navigateTopLevel(tab.id)}
-                aria-label={tab.label}
-                className={`relative flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-[#C8F05E] text-[#0F3321] shadow-xs'
-                    : 'text-[#CFE3D6] hover:bg-white/10'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {active && <span>{tab.label}</span>}
-                {!active && tab.badge > 0 && (
-                  <span className="font-mono-tabular absolute right-1 top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#C8F05E] px-0.5 text-[9px] font-bold text-[#0F3321]">
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(true)}
-            aria-label="Open full navigation menu"
-            className="relative flex items-center justify-center rounded-full px-3 py-2 text-[#CFE3D6] transition-colors hover:bg-white/10"
-          >
-            <Menu className="h-4.5 w-4.5" />
-            {(reviewQueue?.totalCount ?? 0) > 0 && (
-              <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#F87171]" />
-            )}
-          </button>
-        </nav>
+        {/* Mobile Flush Claude-Style Bottom Icon Bar w/ Sideways Sliding Active Pill (<1024px) */}
+        {(() => {
+          const dockTabs = [
+            { id: 'agent' as const, label: 'Advisor', icon: MessageSquareText, badge: 0 },
+            { id: 'dashboard' as const, label: 'Overview', icon: LayoutDashboard, badge: 0 },
+            {
+              id: 'documents' as const,
+              label: 'Bills',
+              icon: FileCheck2,
+              badge: summary?.pendingCount ?? 0,
+            },
+            {
+              id: 'receivables' as const,
+              label: 'Dues',
+              icon: ReceiptIndianRupee,
+              badge: summary?.receivablesSummary.overdueCount ?? 0,
+            },
+          ];
+          const activeDockIdx = dockTabs.findIndex((t) => t.id === activeSection);
+          const indicatorIdx = activeDockIdx >= 0 ? activeDockIdx : 4;
+          return (
+            <nav
+              aria-label="Mobile navigation"
+              className="fixed inset-x-0 bottom-0 z-30 border-t border-[#111714]/[0.07] bg-[#F6F5F1]/94 backdrop-blur-xl lg:hidden"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            >
+              <div className="relative mx-auto grid h-[60px] max-w-lg grid-cols-5 items-center px-2">
+                {/* Single smoothly gliding horizontal active pill */}
+                <div
+                  aria-hidden="true"
+                  className="munim-nav-pill pointer-events-none absolute inset-y-0 left-2 right-2 flex items-center"
+                >
+                  <div
+                    className="munim-nav-pill flex w-1/5 items-center justify-center"
+                    style={{
+                      transform: `translateX(${indicatorIdx * 100}%)`,
+                      opacity: 1,
+                    }}
+                  >
+                    <div className="h-10 w-[56px] rounded-full bg-[#E6E3DB] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]" />
+                  </div>
+                </div>
+
+                {dockTabs.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeSection === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => navigateTopLevel(tab.id)}
+                      aria-label={tab.label}
+                      className="munim-press relative z-10 flex h-full items-center justify-center"
+                    >
+                      <Icon
+                        className={`h-[21px] w-[21px] transition-colors duration-200 ${
+                          active ? 'text-[#0F3321]' : 'text-[#6F7570]'
+                        }`}
+                        strokeWidth={active ? 2.25 : 1.75}
+                      />
+                      {tab.badge > 0 && !active && (
+                        <span className="font-num absolute right-[24%] top-2.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#0F3321] px-1 text-[9px] font-bold text-[#F5EFE6] ring-2 ring-[#F6F5F1]">
+                          {tab.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => setMobileDrawerOpen(true)}
+                  aria-label="Open full navigation menu"
+                  className="munim-press relative z-10 flex h-full items-center justify-center"
+                >
+                  <Menu
+                    className={`h-[21px] w-[21px] transition-colors duration-200 ${
+                      activeDockIdx < 0 ? 'text-[#0F3321]' : 'text-[#6F7570]'
+                    }`}
+                    strokeWidth={activeDockIdx < 0 ? 2.25 : 1.75}
+                  />
+                  {(reviewQueue?.totalCount ?? 0) > 0 && activeDockIdx >= 0 && (
+                    <span className="absolute right-[28%] top-3 h-2 w-2 rounded-full bg-[#C2352B] ring-2 ring-[#F6F5F1]" />
+                  )}
+                </button>
+              </div>
+            </nav>
+          );
+        })()}
 
         <GlobalSearchModal
           open={searchOpen}
