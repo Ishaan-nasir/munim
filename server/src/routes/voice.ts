@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS, UPLOAD_LIMITS } from '../config/models.js';
 import { createConstrainedLiveToken } from '../gemini/live-session.js';
-import { runVoiceFallbackTurn } from '../gemini/voice-fallback.js';
+import { runVoiceFallbackTurn, transcribeVoiceClip } from '../gemini/voice-fallback.js';
 import { createRateLimiter, getWorkspaceId } from '../middleware/security.js';
 import { getStore } from '../store/index.js';
 import {
@@ -150,6 +150,42 @@ export function buildVoiceRouter(): Router {
       });
     }
   });
+
+  router.post(
+    '/transcribe',
+    turnLimiter,
+    audioUpload.single('audio'),
+    async (req: Request, res: Response) => {
+      const workspaceId = getWorkspaceId(req);
+      if (!req.file) {
+        res.status(400).json({
+          error: { code: 'MISSING_AUDIO', message: 'Attach an audio recording to transcribe.' },
+        });
+        return;
+      }
+      logCall('POST /api/voice/transcribe', {
+        workspaceId,
+        bytes: req.file.size,
+        mime: req.file.mimetype,
+      });
+      try {
+        const mime = req.file.mimetype || 'audio/webm';
+        const transcript = await transcribeVoiceClip(
+          req.file.buffer.toString('base64'),
+          mime.split(';')[0] || 'audio/webm',
+        );
+        res.json({ ok: true, transcript });
+      } catch (err) {
+        logError('voice.transcribe_failed', err, { workspaceId });
+        res.status(502).json({
+          error: {
+            code: 'TRANSCRIBE_FAILED',
+            message: 'Could not transcribe audio clip right now.',
+          },
+        });
+      }
+    },
+  );
 
   return router;
 }

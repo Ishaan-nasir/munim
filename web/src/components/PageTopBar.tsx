@@ -1,22 +1,23 @@
 /**
- * Feature: Shared Editorial Top Header with Zero-Hidden Utility Cluster (`components/PageTopBar.tsx`)
+ * Feature: Shared Editorial Top Header (`components/PageTopBar.tsx`)
  * Use Cases:
- * - Synthesizes References 1, 2 & 3 circular top-bar controls (`Search`, `Review Queue Bell`
- *   with live badge, and `Settings / Profile`) so no menu is ever buried inside a drawer.
- * - Adapts seamlessly on Mobile (390px) and Desktop (1440px).
+ * - Clean minimal header keeping ONLY Alerts (with live badge) and optional view actions.
+ * - Search and Settings live exclusively in the Sidebar (`AppSidebar`).
  */
-import { Bell, Menu, Search, Settings } from 'lucide-react';
+import { Bell, Menu } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { WorkspaceAlertItem } from '../lib/api';
+import { NotificationsBellPopover } from './SearchNotificationsBar';
 
 interface PageTopBarProps {
   title: string;
   subtitle?: string;
   eyebrow?: string;
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
   onOpenQueue?: () => void;
-  onOpenSettings?: () => void;
   reviewQueueCount?: number;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   actions?: ReactNode;
 }
 
@@ -25,10 +26,10 @@ export function PageTopBar({
   subtitle,
   eyebrow,
   onOpenSidebarMobile,
-  onOpenSearch,
   onOpenQueue,
-  onOpenSettings,
   reviewQueueCount = 0,
+  alerts,
+  onSelectAlert,
   actions,
 }: PageTopBarProps) {
   return (
@@ -59,18 +60,9 @@ export function PageTopBar({
 
       <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         {actions}
-        {onOpenSearch && (
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            aria-label="Search workspace"
-            title="Search bills, GST, receivables & chats"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#0F3321]/10 bg-white text-[#232B25] shadow-[0_2px_8px_rgba(15,51,33,0.04)] transition-colors hover:bg-[#F3EEE4]"
-          >
-            <Search className="h-4 w-4" />
-          </button>
-        )}
-        {onOpenQueue && (
+        {alerts && onSelectAlert ? (
+          <NotificationsBellPopover alerts={alerts} onSelectAlert={onSelectAlert} />
+        ) : onOpenQueue ? (
           <button
             type="button"
             onClick={onOpenQueue}
@@ -85,18 +77,7 @@ export function PageTopBar({
               </span>
             )}
           </button>
-        )}
-        {onOpenSettings && (
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Workspace settings"
-            title="Settings, Profile & Gmail Digits"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#0F3321]/10 bg-white text-[#232B25] shadow-[0_2px_8px_rgba(15,51,33,0.04)] transition-colors hover:bg-[#F3EEE4]"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
-        )}
+        ) : null}
       </div>
     </header>
   );

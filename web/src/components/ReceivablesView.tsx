@@ -13,8 +13,10 @@ import {
   draftPaymentReminder,
   markReceivablePaid,
   type PaymentReminderDraft,
+  type WorkspaceAlertItem,
   type WorkspaceSummary,
 } from '../lib/api';
+import { HoldConfirmModal } from './micro/HoldConfirmModal';
 import { PageTopBar } from './PageTopBar';
 import { ReminderApprovalCard } from './ReminderApprovalCard';
 
@@ -22,9 +24,9 @@ interface ReceivablesViewProps {
   summary: WorkspaceSummary | null;
   bankAlerts?: BankAlertRecord[];
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   onOpenQueue?: () => void;
-  onOpenSettings?: () => void;
   reviewQueueCount?: number;
   onAskMunim: (question: string) => void;
   onSummaryUpdated: (summary: WorkspaceSummary) => void;
@@ -35,9 +37,9 @@ export function ReceivablesView({
   summary,
   bankAlerts = [],
   onOpenSidebarMobile,
-  onOpenSearch,
+  alerts,
+  onSelectAlert,
   onOpenQueue,
-  onOpenSettings,
   reviewQueueCount = 0,
   onAskMunim,
   onSummaryUpdated,
@@ -45,6 +47,12 @@ export function ReceivablesView({
 }: ReceivablesViewProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [activeDraft, setActiveDraft] = useState<PaymentReminderDraft | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    kind: 'mark_paid' | 'confirm_alert' | 'dismiss_alert';
+    id: string;
+    title: string;
+    description: string;
+  } | null>(null);
 
   const rec = summary?.receivablesSummary;
   const isNonZeroInr = (val?: string) => Boolean(val && val !== '₹0' && val !== '₹0.00');
@@ -107,9 +115,9 @@ export function ReceivablesView({
         title="Receivables"
         eyebrow="Collections & Bank Credit Matches"
         onOpenSidebarMobile={onOpenSidebarMobile}
-        onOpenSearch={onOpenSearch}
+        alerts={alerts}
+        onSelectAlert={onSelectAlert}
         onOpenQueue={onOpenQueue}
-        onOpenSettings={onOpenSettings}
         reviewQueueCount={reviewQueueCount}
         actions={
           <button
@@ -148,7 +156,14 @@ export function ReceivablesView({
                 <button
                   type="button"
                   disabled={busyId === al.id}
-                  onClick={() => void handleConfirmAlert(al.id)}
+                  onClick={() =>
+                    setConfirmModal({
+                      kind: 'confirm_alert',
+                      id: al.id,
+                      title: 'Confirm Bank Credit Match?',
+                      description: `Press and hold to verify ${al.bankName} **${al.last4} credit of ${al.amountFormatted} (UTR ${al.referenceUtr}) and settle #${al.matchedReceivableNumber}.`,
+                    })
+                  }
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#14532D] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#0F3321] disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -157,7 +172,14 @@ export function ReceivablesView({
                 <button
                   type="button"
                   disabled={busyId === al.id}
-                  onClick={() => void handleDismissAlert(al.id)}
+                  onClick={() =>
+                    setConfirmModal({
+                      kind: 'dismiss_alert',
+                      id: al.id,
+                      title: 'Dismiss Bank Match?',
+                      description: `Press and hold to dismiss the UTR ${al.referenceUtr} match banner without marking the invoice paid.`,
+                    })
+                  }
                   aria-label="Dismiss match"
                   className="rounded-lg p-1.5 text-[#5D574C] hover:bg-black/5"
                 >
@@ -271,7 +293,14 @@ export function ReceivablesView({
                       <button
                         type="button"
                         disabled={busyId === item.id}
-                        onClick={() => void handleMarkPaid(item.id)}
+                        onClick={() =>
+                          setConfirmModal({
+                            kind: 'mark_paid',
+                            id: item.id,
+                            title: 'Settle Receivable Manually?',
+                            description: `Press and hold to mark ${item.partyName} #${item.invoiceNumber} (${item.amountFormatted}) as PAID.`,
+                          })
+                        }
                         className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD5C2] bg-white px-3 py-1.5 text-xs font-semibold text-[#15803D] hover:bg-[#ECFDF5] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -290,6 +319,29 @@ export function ReceivablesView({
           </div>
         </div>
       </div>
+
+      <HoldConfirmModal
+        open={Boolean(confirmModal)}
+        variant={confirmModal?.kind === 'dismiss_alert' ? 'red' : 'green'}
+        title={confirmModal?.title ?? ''}
+        description={confirmModal?.description ?? ''}
+        holdLabel={
+          confirmModal?.kind === 'dismiss_alert'
+            ? 'Hold to Dismiss'
+            : confirmModal?.kind === 'confirm_alert'
+              ? 'Hold to Confirm Paid'
+              : 'Hold to Settle Due'
+        }
+        onClose={() => setConfirmModal(null)}
+        onConfirm={async () => {
+          if (!confirmModal) return;
+          const target = confirmModal;
+          setConfirmModal(null);
+          if (target.kind === 'mark_paid') await handleMarkPaid(target.id);
+          else if (target.kind === 'confirm_alert') await handleConfirmAlert(target.id);
+          else await handleDismissAlert(target.id);
+        }}
+      />
     </div>
   );
 }

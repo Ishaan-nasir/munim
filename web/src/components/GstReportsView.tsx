@@ -6,6 +6,7 @@ import { useState } from 'react';
 import {
   getPurchaseRegisterCsvUrl,
   setItcDecision,
+  type WorkspaceAlertItem,
   type WorkspaceSummary,
 } from '../lib/api';
 import { PageTopBar } from './PageTopBar';
@@ -13,9 +14,9 @@ import { PageTopBar } from './PageTopBar';
 interface GstReportsViewProps {
   summary: WorkspaceSummary | null;
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   onOpenQueue?: () => void;
-  onOpenSettings?: () => void;
   reviewQueueCount?: number;
   onAskMunim: (question: string) => void;
   onSummaryUpdated: (summary: WorkspaceSummary) => void;
@@ -24,9 +25,9 @@ interface GstReportsViewProps {
 export function GstReportsView({
   summary,
   onOpenSidebarMobile,
-  onOpenSearch,
+  alerts,
+  onSelectAlert,
   onOpenQueue,
-  onOpenSettings,
   reviewQueueCount = 0,
   onAskMunim,
   onSummaryUpdated,
@@ -53,9 +54,9 @@ export function GstReportsView({
         title="GST & ITC"
         eyebrow="Returns & Input Tax Credit"
         onOpenSidebarMobile={onOpenSidebarMobile}
-        onOpenSearch={onOpenSearch}
+        alerts={alerts}
+        onSelectAlert={onSelectAlert}
         onOpenQueue={onOpenQueue}
-        onOpenSettings={onOpenSettings}
         reviewQueueCount={reviewQueueCount}
         actions={
           <div className="flex shrink-0 items-center gap-1.5">

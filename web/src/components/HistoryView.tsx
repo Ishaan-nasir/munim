@@ -2,15 +2,15 @@
  * Feature: Workspace Audit Trail & Action History (`components/HistoryView.tsx`)
  */
 import { History, UserCheck } from 'lucide-react';
-import type { HistoryTimelineEntry } from '../lib/api';
+import type { HistoryTimelineEntry, WorkspaceAlertItem } from '../lib/api';
 import { PageTopBar } from './PageTopBar';
 
 interface HistoryViewProps {
   entries: HistoryTimelineEntry[];
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   onOpenQueue?: () => void;
-  onOpenSettings?: () => void;
   reviewQueueCount?: number;
 }
 
@@ -31,9 +31,9 @@ function formatIndianTime(iso: string): string {
 export function HistoryView({
   entries,
   onOpenSidebarMobile,
-  onOpenSearch,
+  alerts,
+  onSelectAlert,
   onOpenQueue,
-  onOpenSettings,
   reviewQueueCount = 0,
 }: HistoryViewProps) {
   return (
@@ -42,9 +42,9 @@ export function HistoryView({
         title="History & Audit Trail"
         eyebrow="Timestamped Decisions"
         onOpenSidebarMobile={onOpenSidebarMobile}
-        onOpenSearch={onOpenSearch}
+        alerts={alerts}
+        onSelectAlert={onSelectAlert}
         onOpenQueue={onOpenQueue}
-        onOpenSettings={onOpenSettings}
         reviewQueueCount={reviewQueueCount}
       />
 

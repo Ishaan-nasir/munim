@@ -19,7 +19,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useState } from 'react';
-import type { GmailStatusResponse, WorkspaceSummary } from '../lib/api';
+import type { GmailStatusResponse, WorkspaceAlertItem, WorkspaceSummary } from '../lib/api';
 import { PageTopBar } from './PageTopBar';
 
 interface DashboardInsightsViewProps {
@@ -28,7 +28,8 @@ interface DashboardInsightsViewProps {
   onSyncInbox?: () => Promise<void>;
   syncingInbox?: boolean;
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   onOpenQueue?: () => void;
   reviewQueueCount?: number;
   onOpenFolderScan?: () => void;
@@ -50,7 +51,8 @@ export function DashboardInsightsView({
   onSyncInbox,
   syncingInbox,
   onOpenSidebarMobile,
-  onOpenSearch,
+  alerts,
+  onSelectAlert,
   onOpenQueue,
   reviewQueueCount = 0,
   onOpenFolderScan,
@@ -119,9 +121,9 @@ export function DashboardInsightsView({
         title="Overview"
         eyebrow="Cash & Payment Shield"
         onOpenSidebarMobile={onOpenSidebarMobile}
-        onOpenSearch={onOpenSearch}
+        alerts={alerts}
+        onSelectAlert={onSelectAlert}
         onOpenQueue={onOpenQueue}
-        onOpenSettings={() => onOpenSection('settings')}
         reviewQueueCount={reviewQueueCount}
         actions={
           <button

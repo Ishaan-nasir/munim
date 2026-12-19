@@ -185,6 +185,17 @@ export interface PaymentReminderDraft {
   lastRemindedAt?: string;
 }
 
+export interface ClarifyingQuestion {
+  question: string;
+  stepLabel?: string;
+  options: Array<{ label: string; prompt: string }>;
+}
+
+export interface AdvisorStepEvent {
+  label: string;
+  detail?: string;
+}
+
 export interface AdvisorAnswer {
   question: string;
   answer: string;
@@ -197,6 +208,7 @@ export interface AdvisorAnswer {
   missingDataNote?: string;
   reminderDraft?: PaymentReminderDraft;
   savedBrainFact?: BrainFact;
+  clarifyingQuestion?: ClarifyingQuestion;
   modelUsed: string;
   source: 'gemini_grounded' | 'deterministic_fallback';
   toolUsed:
@@ -720,7 +732,11 @@ export async function askWorkspaceAdvisor(input: {
   pastChats?: readonly ChatSessionRecord[];
   conversationHistory?: readonly StoredChatMessage[];
   activeInvoiceId?: string;
+  onStep?: (step: AdvisorStepEvent) => void;
 }): Promise<AdvisorAnswer> {
+  const emitStep = (label: string, detail?: string) => {
+    input.onStep?.({ label, ...(detail ? { detail } : {}) });
+  };
   const question = input.question.trim();
   const qLower = question.toLowerCase();
   const receivables = input.receivables ?? [];
@@ -770,6 +786,10 @@ export async function askWorkspaceAdvisor(input: {
     pastChats,
   );
   const walkedNodes: WorkspaceTreeNode[] = walkTreeForQuery(tree, question, input.activeInvoiceId, 10);
+  emitStep(
+    'Walking 5-branch workspace ledger',
+    `${tree.totalNodes} nodes indexed across Payables, Receivables, GST, Rules & Chats`,
+  );
 
   const wantsReminder =
     /\b(remind|reminder|drop a mail|send mail|email|mail bhej|follow\s?up|followup|whatsapp|msg|notice)\b/.test(
@@ -792,15 +812,80 @@ export async function askWorkspaceAdvisor(input: {
       ? 'firm'
       : 'friendly';
 
+  // Detect ambiguous asks where asking a crisp clarifying question helps the owner decide first
+  const overdueParties = receivables.filter((r) => r.status === 'OVERDUE');
+  const namedRecParty = receivables.find((r) =>
+    r.partyName
+      .toLowerCase()
+      .split(/\s+/)
+      .some((tok) => tok.length >= 4 && qLower.includes(tok)),
+  );
+  let clarifyingQuestion: ClarifyingQuestion | undefined;
+  if (wantsReminder && !namedRecParty && overdueParties.length >= 2) {
+    clarifyingQuestion = {
+      question: 'Which overdue customer should I draft the reminder for?',
+      stepLabel: '1 of 1',
+      options: [
+        ...overdueParties.slice(0, 3).map((r) => ({
+          label: `${r.partyName} (${r.amountFormatted} · ${r.daysOverdue}d overdue)`,
+          prompt: `Draft a ${tone} payment reminder email for ${r.partyName}`,
+        })),
+        {
+          label: 'List all overdue parties first',
+          prompt: 'List all overdue receivables with MSME interest and due dates',
+        },
+      ],
+    };
+  } else if (
+    !wantsReminder &&
+    !wantsGstFiling &&
+    !wantsItc &&
+    !wantsUnpaidRec &&
+    !wantsInsights &&
+    /\b(check bill|check invoice|supplier bill|help with payment|bill check|kya karun)\b/.test(
+      qLower,
+    )
+  ) {
+    const pendingTop = nonVoid.filter((i) => i.status === 'PENDING_APPROVAL').slice(0, 3);
+    if (pendingTop.length >= 2) {
+      clarifyingQuestion = {
+        question: 'Which pending supplier bill would you like me to verify?',
+        stepLabel: '1 of 1',
+        options: [
+          ...pendingTop.map((i) => ({
+            label: `${i.supplierName} #${i.invoiceNumberRaw} (${i.grandTotalFormatted})`,
+            prompt: `Verify ${i.supplierName} bill #${i.invoiceNumberRaw} (${i.grandTotalFormatted}) and tell me if I should pay or hold.`,
+          })),
+          {
+            label: 'Show all HIGH risk bills',
+            prompt: 'Which pending supplier bills have HIGH risk fraud flags?',
+          },
+        ],
+      };
+    }
+  }
+
   let matchedReceivable: ReceivableRecord | undefined;
-  if (wantsReminder && receivables.length > 0) {
+  if (wantsReminder && receivables.length > 0 && !clarifyingQuestion) {
     matchedReceivable =
-      receivables.find((r) =>
-        r.partyName
-          .toLowerCase()
-          .split(/\s+/)
-          .some((tok) => tok.length >= 4 && qLower.includes(tok)),
-      ) ?? receivables.find((r) => r.status === 'OVERDUE') ?? receivables.find((r) => r.status !== 'PAID');
+      namedRecParty ??
+      receivables.find((r) => r.status === 'OVERDUE') ??
+      receivables.find((r) => r.status !== 'PAID');
+  }
+
+  if (wantsReminder) {
+    emitStep(
+      clarifyingQuestion ? 'Checking overdue customer ambiguity' : 'Drafting supplier / customer reminder email',
+      matchedReceivable ? matchedReceivable.partyName : `${overdueParties.length} overdue accounts`,
+    );
+  } else if (wantsGstFiling || wantsItc) {
+    emitStep('Checking GST filings & ITC eligibility', `${filings.length} return periods loaded`);
+  } else if (wantsUnpaidRec) {
+    emitStep('Scanning overdue receivables & MSME s.16 interest', `${overdueParties.length} overdue parties`);
+  } else if (wantsInsights) {
+    emitStep('Calculating 13-week cash forecast & spend totals', 'BigInt integer paise');
+  } else {
+    emitStep('Inspecting supplier bills & deterministic verdicts', `${nonVoid.length} bills scanned`);
   }
 
   const reminderDraft = matchedReceivable
@@ -1007,6 +1092,7 @@ export async function askWorkspaceAdvisor(input: {
 
   const ai = getV1Client();
   for (const modelChoice of chosenModels) {
+    emitStep(`Synthesizing grounded answer (${modelChoice})`, 'Strict workspace JSON context');
     const startedAt = Date.now();
     try {
       const interaction = await withTimeout(
@@ -1017,7 +1103,8 @@ RULES:
 - Match the owner's language warmly and naturally (conversational Hinglish when Hindi/Hinglish words are used, clear Indian English otherwise).
 - Use \`recentConversation\` seamlessly so follow-ups from voice or prior chat turns stay continuous.
 - Quote ONLY exact numbers, dates, ARN codes, GSTINs, and invoice numbers present in the JSON below. Never compute new math.
-- If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for 1-tap review & send (never say it was sent automatically).
+- If a task is ambiguous or targets multiple parties/bills without naming one, politely ask a short clarifying question before acting.
+- If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for review & delayed-undo send (never say it was sent automatically).
 - Keep answers crisp (2-4 human sentences, no markdown noise).`,
           input: `Owner question: "${question}"\n\nVerified Workspace Records JSON:\n${JSON.stringify(contextPayload)}`,
           generation_config: {
@@ -1032,6 +1119,7 @@ RULES:
       );
 
       const candidate = (interaction.output_text ?? '').trim();
+      emitStep('Verifying rupees & GSTINs via Numeral Guard', 'Deterministic citation check');
       const guard = verifyExplanationNumerals(candidate, corpus);
       if (candidate && guard.ok) {
         logGenAI({
@@ -1053,6 +1141,7 @@ RULES:
           totalWorkspaceBills: nonVoid.length,
           treeNodesWalked: tree.totalNodes,
           ...(reminderDraft ? { reminderDraft } : {}),
+          ...(clarifyingQuestion ? { clarifyingQuestion } : {}),
           modelUsed: modelChoice,
           source: 'gemini_grounded',
           toolUsed,
@@ -1091,6 +1180,7 @@ RULES:
     totalWorkspaceBills: nonVoid.length,
     treeNodesWalked: tree.totalNodes,
     ...(reminderDraft ? { reminderDraft } : {}),
+    ...(clarifyingQuestion ? { clarifyingQuestion } : {}),
     modelUsed: chosenModels[0]!,
     source: 'deterministic_fallback',
     toolUsed,

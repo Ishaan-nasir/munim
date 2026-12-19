@@ -48,6 +48,7 @@ import {
   type WorkspaceSummary,
 } from '../lib/api';
 import type { MunimTheme } from '../lib/theme';
+import { HoldConfirmModal } from './micro/HoldConfirmModal';
 
 export const VOICE_PRESETS = [
   { id: 'en-in-advisor-3', label: 'Kabir · Everyday CFO (Hinglish)' },
@@ -138,7 +139,13 @@ export function SettingsView({
   const [inviteRole, setInviteRole] = useState<'accountant' | 'ca' | 'staff'>('ca');
   const [inviting, setInviting] = useState(false);
 
-  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<{
+    kind: 'reset_demo' | 'remove_member' | 'remove_bank';
+    id?: string;
+    title: string;
+    description: string;
+    holdLabel: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!profile) return;
@@ -495,7 +502,15 @@ export function SettingsView({
                   icon={<RotateCcw className="h-4 w-4" />}
                   label="Reset Demo Sandbox"
                   meta="Restore seed"
-                  onClick={() => setConfirmResetOpen(true)}
+                  onClick={() =>
+                    setConfirmModal({
+                      kind: 'reset_demo',
+                      title: 'Reset Demo Sandbox?',
+                      description:
+                        'Press and hold to restore sample bills, receivables & bank alerts on this workspace.',
+                      holdLabel: resetting ? 'Resetting…' : 'Hold to Reset Demo',
+                    })
+                  }
                 />
                 <Divider />
                 <button
@@ -512,34 +527,6 @@ export function SettingsView({
                   <ChevronRight className="h-4 w-4 opacity-50" />
                 </button>
               </div>
-
-              {confirmResetOpen && (
-                <div className="munim-card flex flex-col gap-3 border-[#F5C6C3] p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-xs text-[#5D574C]">
-                    Restore sample bills, receivables &amp; bank alerts on this workspace?
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmResetOpen(false)}
-                      className="rounded-full bg-[#F2F1EC] px-3.5 py-1.5 text-xs font-semibold text-[#111714]"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={resetting}
-                      onClick={() => {
-                        setConfirmResetOpen(false);
-                        void onResetDemo();
-                      }}
-                      className="rounded-full bg-[#C2352B] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      {resetting ? 'Resetting…' : 'Confirm Reset'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -719,7 +706,16 @@ export function SettingsView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleRemoveDigits(ba.id)}
+                        onClick={() =>
+                          setConfirmModal({
+                            kind: 'remove_bank',
+                            id: ba.id,
+                            title: `Remove ${ba.bankName} **${ba.last4}?`,
+                            description:
+                              'Press and hold to stop matching Gmail bank alerts against these last-4 digits.',
+                            holdLabel: 'Hold to Remove',
+                          })
+                        }
                         aria-label={`Remove ${ba.last4}`}
                         className="rounded-lg p-1.5 text-[#756F63] hover:text-[#C2352B]"
                       >
@@ -893,7 +889,16 @@ export function SettingsView({
                     {m.role !== 'owner' && (
                       <button
                         type="button"
-                        onClick={() => void handleRemoveMember(m.id)}
+                        onClick={() =>
+                          setConfirmModal({
+                            kind: 'remove_member',
+                            id: m.id,
+                            title: `Remove ${m.name}?`,
+                            description: `Press and hold to revoke ${m.role.toUpperCase()} access for ${m.email}.`,
+                            holdLabel: 'Hold to Remove Member',
+                          })
+                        }
+                        aria-label={`Remove ${m.name}`}
                         className="rounded-lg p-1.5 text-[#756F63] hover:text-[#C2352B]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -926,6 +931,23 @@ export function SettingsView({
           )}
         </div>
       </div>
+
+      <HoldConfirmModal
+        open={Boolean(confirmModal)}
+        variant="red"
+        title={confirmModal?.title ?? ''}
+        description={confirmModal?.description ?? ''}
+        holdLabel={confirmModal?.holdLabel ?? 'Hold to Confirm'}
+        onClose={() => setConfirmModal(null)}
+        onConfirm={async () => {
+          if (!confirmModal) return;
+          const target = confirmModal;
+          setConfirmModal(null);
+          if (target.kind === 'reset_demo') await onResetDemo();
+          else if (target.kind === 'remove_member' && target.id) await handleRemoveMember(target.id);
+          else if (target.kind === 'remove_bank' && target.id) await handleRemoveDigits(target.id);
+        }}
+      />
     </div>
   );
 }

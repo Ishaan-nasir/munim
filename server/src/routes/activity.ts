@@ -259,67 +259,223 @@ export function buildActivityRouter(): Router {
 
   router.get('/search', readLimiter, async (req: Request, res: Response) => {
     const workspaceId = getWorkspaceId(req);
-    const q = String(req.query.q ?? '').trim().toLowerCase();
+    const rawQ = String(req.query.q ?? '').trim();
+    const q = rawQ.toLowerCase();
     logCall('GET /api/activity/search', { workspaceId, qLen: q.length });
 
     try {
-      const b = await loadWorkspaceBundle(workspaceId);
+      const [b, bankAlerts] = await Promise.all([
+        loadWorkspaceBundle(workspaceId),
+        listWorkspaceBankAlerts(workspaceId),
+      ]);
       if (!q) {
-        res.json({ bills: [], receivables: [], filings: [], brain: [], chats: [] });
+        res.json({
+          bills: [],
+          bankAlerts: [],
+          reviewQueue: [],
+          receivables: [],
+          filings: [],
+          brain: [],
+          chats: [],
+        });
         return;
       }
 
+      const SYNONYMS: Array<{ keys: string[]; expand: string[] }> = [
+        { keys: ['fraud', 'fake', 'scam', 'trap', 'bad', 'risk', 'hold', 'galat'], expand: ['high', 'mismatch', 'duplicate', 'invalid'] },
+        { keys: ['due', 'dues', 'owe', 'owes', 'unpaid', 'overdue', 'udhar', 'baki', 'remind', 'reminder'], expand: ['overdue', 'unpaid', 'receivable', 'msme'] },
+        { keys: ['tax', 'gst', 'gstr', 'return', 'filing', 'itc', 'credit'], expand: ['gstr', 'gst', 'itc', 'output'] },
+        { keys: ['bank', 'utr', 'hdfc', 'icici', 'neft', 'upi', 'debit', 'credit', 'paid', 'payment'], expand: ['hdfc', 'icici', 'utr', 'debit', 'credit', 'neft'] },
+        { keys: ['rule', 'limit', 'ceiling', 'ca', 'udyam', 'memory', 'accountant'], expand: ['rule', 'ca', 'udyam', 'ceiling'] },
+      ];
+
+      const levenshtein = (a: string, c: string): number => {
+        if (Math.abs(a.length - c.length) > 2) return 99;
+        const m = a.length;
+        const n = c.length;
+        const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+        for (let i = 1; i <= m; i += 1) {
+          let prev = dp[0]!;
+          dp[0] = i;
+          for (let j = 1; j <= n; j += 1) {
+            const temp = dp[j]!;
+            const cost = a[i - 1] === c[j - 1] ? 0 : 1;
+            dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + cost);
+            prev = temp;
+          }
+        }
+        return dp[n]!;
+      };
+
+      const bigrams = (s: string): Set<string> => {
+        const out = new Set<string>();
+        for (let i = 0; i < s.length - 1; i += 1) out.add(s.slice(i, i + 2));
+        return out;
+      };
+
+      const diceScore = (a: string, c: string): number => {
+        if (a.length < 2 || c.length < 2) return 0;
+        const ba = bigrams(a);
+        const bc = bigrams(c);
+        let hits = 0;
+        for (const g of ba) if (bc.has(g)) hits += 1;
+        return (2 * hits) / (ba.size + bc.size);
+      };
+
+      const queryTokens = q
+        .split(/[^a-z0-9]+/)
+        .filter((t) => t.length >= 2);
+      const expandedTokens = new Set<string>(queryTokens);
+      for (const tok of queryTokens) {
+        for (const grp of SYNONYMS) {
+          if (grp.keys.some((k) => k === tok || (tok.length >= 4 && levenshtein(tok, k) <= 1))) {
+            grp.expand.forEach((e) => expandedTokens.add(e));
+          }
+        }
+      }
+
+      const scoreText = (haystackRaw: string): number => {
+        const hay = haystackRaw.toLowerCase();
+        if (!hay) return 0;
+        if (hay.includes(q)) return 100;
+        const words = hay.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+        let total = 0;
+        for (const tok of expandedTokens) {
+          const isPrimary = queryTokens.includes(tok);
+          const wMul = isPrimary ? 1 : 0.65;
+          if (hay.includes(tok)) {
+            total += 40 * wMul;
+            continue;
+          }
+          if (tok.length >= 4) {
+            const maxDist = tok.length >= 6 ? 2 : 1;
+            let best = 0;
+            for (const w of words) {
+              if (levenshtein(tok, w) <= maxDist) {
+                best = Math.max(best, 28);
+                break;
+              }
+              const d = diceScore(tok, w);
+              if (d >= 0.45) best = Math.max(best, Math.round(d * 26));
+            }
+            total += best * wMul;
+          }
+        }
+        return total;
+      };
+
       const bills = b.invoices
-        .filter(
-          (i) =>
-            i.status !== 'VOIDED' &&
-            `${i.supplierName} ${i.supplierGstin} ${i.invoiceNumberRaw} ${i.grandTotalFormatted}`
-              .toLowerCase()
-              .includes(q),
-        )
-        .slice(0, 10)
+        .filter((i) => i.status !== 'VOIDED')
         .map((i) => ({
-          id: i.id,
-          supplierName: i.supplierName,
-          invoiceNumber: i.invoiceNumberRaw,
-          amountFormatted: i.grandTotalFormatted,
-          status: i.status,
-          tier: i.verdict.tier,
-        }));
+          score: scoreText(
+            `${i.supplierName} ${i.supplierGstin} ${i.invoiceNumberRaw} ${i.grandTotalFormatted} ${i.status} ${i.verdict.tier} ${i.checks.filter((c) => !c.pass).map((c) => c.detail).join(' ')}`,
+          ),
+          item: {
+            id: i.id,
+            supplierName: i.supplierName,
+            invoiceNumber: i.invoiceNumberRaw,
+            amountFormatted: i.grandTotalFormatted,
+            status: i.status,
+            tier: i.verdict.tier,
+          },
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 8)
+        .map((x) => x.item);
+
+      const matchedAlerts = bankAlerts
+        .map((al) => ({
+          score: scoreText(
+            `${al.bankName} ${al.last4} ${al.side} ${al.counterparty} ${al.amountFormatted} ${al.referenceUtr} bank alert utr`,
+          ),
+          item: {
+            id: al.id,
+            bankName: al.bankName,
+            last4: al.last4,
+            side: al.side,
+            counterparty: al.counterparty,
+            amountFormatted: al.amountFormatted,
+            referenceUtr: al.referenceUtr,
+            status: al.status,
+          },
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 6)
+        .map((x) => x.item);
 
       const receivables = b.receivables
-        .filter((r) =>
-          `${r.partyName} ${r.partyGstin} ${r.invoiceNumber} ${r.amountFormatted}`
-            .toLowerCase()
-            .includes(q),
-        )
-        .slice(0, 10);
+        .map((r) => ({
+          score: scoreText(
+            `${r.partyName} ${r.partyGstin} ${r.invoiceNumber} ${r.amountFormatted} ${r.status} receivable overdue due`,
+          ),
+          item: r,
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 8)
+        .map((x) => x.item);
+
+      const reviewQueue = [
+        ...bills
+          .filter((bi) => bi.status === 'PENDING_APPROVAL')
+          .map((bi) => ({
+            id: `rq_bill_${bi.id}`,
+            kind: 'bill' as const,
+            title: `${bi.supplierName} #${bi.invoiceNumber}`,
+            subtitle: `${bi.tier} risk bill awaiting approval`,
+            amountFormatted: bi.amountFormatted,
+            targetId: bi.id,
+          })),
+        ...matchedAlerts
+          .filter((al) => al.status === 'MATCHED_PENDING_CONFIRM')
+          .map((al) => ({
+            id: `rq_bank_${al.id}`,
+            kind: 'bank_alert' as const,
+            title: `${al.bankName} **${al.last4} ${al.side}`,
+            subtitle: `${al.counterparty} · UTR ${al.referenceUtr}`,
+            amountFormatted: al.amountFormatted,
+            targetId: al.id,
+          })),
+      ].slice(0, 6);
 
       const filings = b.filings
-        .filter((f) =>
-          `${f.returnType} ${f.periodLabel} ${f.arn ?? ''} ${f.status}`.toLowerCase().includes(q),
-        )
-        .slice(0, 10);
+        .map((f) => ({
+          score: scoreText(`${f.returnType} ${f.periodLabel} ${f.arn ?? ''} ${f.status} gst tax filing`),
+          item: f,
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 6)
+        .map((x) => x.item);
 
       const brain = b.brainFacts
-        .filter((f) => `${f.category} ${f.text}`.toLowerCase().includes(q))
-        .slice(0, 10);
+        .map((f) => ({
+          score: scoreText(`${f.category} ${f.text} memory rule`),
+          item: f,
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 6)
+        .map((x) => x.item);
 
       const chats = b.chats
-        .filter((c) =>
-          `${c.title} ${c.summaryNote} ${c.messages.map((m) => m.text).join(' ')}`
-            .toLowerCase()
-            .includes(q),
-        )
-        .slice(0, 10)
         .map((c) => ({
-          id: c.id,
-          title: c.title,
-          summaryNote: c.summaryNote,
-          updatedAt: c.updatedAt,
-        }));
+          score: scoreText(`${c.title} ${c.summaryNote} ${c.messages.map((m) => m.text).join(' ')}`),
+          item: {
+            id: c.id,
+            title: c.title,
+            summaryNote: c.summaryNote,
+            updatedAt: c.updatedAt,
+          },
+        }))
+        .filter((x) => x.score > 0)
+        .sort((a, c) => c.score - a.score)
+        .slice(0, 6)
+        .map((x) => x.item);
 
-      res.json({ bills, receivables, filings, brain, chats });
+      res.json({ bills, bankAlerts: matchedAlerts, reviewQueue, receivables, filings, brain, chats });
     } catch (err) {
       logError('activity.search_failed', err, { workspaceId });
       res.status(503).json({

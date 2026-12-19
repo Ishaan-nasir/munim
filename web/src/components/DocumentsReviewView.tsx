@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { InvoiceRecord, SampleBill } from '../lib/api';
+import { HoldConfirmModal } from './micro/HoldConfirmModal';
 
 interface DocumentsReviewViewProps {
   invoices: InvoiceRecord[];
@@ -86,6 +87,7 @@ export function DocumentsReviewView({
   const [filter, setFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'HIGH'>('ALL');
   const [samplesOpen, setSamplesOpen] = useState(false);
   const [importingCsv, setImportingCsv] = useState(false);
+  const [holdAction, setHoldAction] = useState<'APPROVED' | 'REJECTED' | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
   const csvRef = useRef<HTMLInputElement | null>(null);
@@ -238,24 +240,26 @@ export function DocumentsReviewView({
           </span>
         </div>
 
-        {samplesOpen && (
-          <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
-            {samples.slice(0, 8).map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                disabled={analyzing}
-                onClick={() => {
-                  setSamplesOpen(false);
-                  void onRunSample(s.id);
-                }}
-                className="rounded-full border border-[#DFD5C2] bg-white px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D] disabled:opacity-50"
-              >
-                {s.label || s.title || s.id}
-              </button>
-            ))}
+        <div className={`munim-accordion ${samplesOpen ? 'is-open' : ''}`}>
+          <div>
+            <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
+              {samples.slice(0, 8).map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => {
+                    setSamplesOpen(false);
+                    void onRunSample(s.id);
+                  }}
+                  className="rounded-full border border-[#DFD5C2] bg-white px-2.5 py-1 text-[11px] font-medium text-[#252B26] hover:border-[#14532D] disabled:opacity-50"
+                >
+                  {s.label || s.title || s.id}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Main Split Workspace */}
@@ -642,8 +646,8 @@ export function DocumentsReviewView({
                         <button
                           type="button"
                           disabled={submittingDecision}
-                          onClick={() => void onDecision('REJECTED', note)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#B3261E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#961F18] disabled:opacity-50"
+                          onClick={() => setHoldAction('REJECTED')}
+                          className="munim-press inline-flex items-center gap-1.5 rounded-full bg-[#B3261E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#961F18] disabled:opacity-50"
                         >
                           <XCircle className="h-4 w-4" />
                           Reject bill
@@ -654,8 +658,8 @@ export function DocumentsReviewView({
                             submittingDecision ||
                             (isDuplicateFail && overrideReason.trim().length < 5)
                           }
-                          onClick={() => void onDecision('APPROVED', note, overrideReason)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3321] px-4 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-45"
+                          onClick={() => setHoldAction('APPROVED')}
+                          className="munim-press inline-flex items-center gap-1.5 rounded-full bg-[#0F3321] px-4 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-45"
                         >
                           <CheckCircle2 className="h-4 w-4" />
                           Approve to pay
@@ -669,6 +673,27 @@ export function DocumentsReviewView({
           </div>
         </div>
       </div>
+
+      <HoldConfirmModal
+        open={Boolean(holdAction && activeInvoice)}
+        variant={holdAction === 'REJECTED' ? 'red' : 'green'}
+        title={holdAction === 'REJECTED' ? 'Reject & Hold Bill?' : 'Approve Bill for Payout?'}
+        description={
+          activeInvoice
+            ? holdAction === 'REJECTED'
+              ? `Press and hold to reject ${activeInvoice.supplierName} #${activeInvoice.invoiceNumberRaw} (${activeInvoice.grandTotalFormatted}) and block payout.`
+              : `Press and hold to approve ${activeInvoice.supplierName} #${activeInvoice.invoiceNumberRaw} (${activeInvoice.grandTotalFormatted}) into your payment ledger.`
+            : ''
+        }
+        holdLabel={holdAction === 'REJECTED' ? 'Hold to Reject Bill' : 'Hold to Approve'}
+        onClose={() => setHoldAction(null)}
+        onConfirm={async () => {
+          if (!holdAction) return;
+          const decision = holdAction;
+          setHoldAction(null);
+          await onDecision(decision, note, overrideReason);
+        }}
+      />
     </div>
   );
 }

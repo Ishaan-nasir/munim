@@ -338,6 +338,17 @@ export interface PaymentReminderDraft {
   lastRemindedAt?: string;
 }
 
+export interface ClarifyingQuestion {
+  question: string;
+  stepLabel?: string;
+  options: Array<{ label: string; prompt: string }>;
+}
+
+export interface AdvisorStepEvent {
+  label: string;
+  detail?: string;
+}
+
 export interface AdvisorAnswer {
   question: string;
   answer: string;
@@ -349,6 +360,7 @@ export interface AdvisorAnswer {
   treeNodesWalked: number;
   reminderDraft?: PaymentReminderDraft;
   savedBrainFact?: BrainFact;
+  clarifyingQuestion?: ClarifyingQuestion;
   modelUsed: string;
   source: 'gemini_grounded' | 'deterministic_fallback';
   toolUsed: string;
@@ -614,6 +626,24 @@ export interface WorkspaceSearchResponse {
     status: string;
     tier: string;
   }>;
+  bankAlerts?: Array<{
+    id: string;
+    bankName: string;
+    last4: string;
+    side: 'DEBIT' | 'CREDIT';
+    counterparty: string;
+    amountFormatted: string;
+    referenceUtr: string;
+    status: string;
+  }>;
+  reviewQueue?: Array<{
+    id: string;
+    kind: 'bill' | 'bank_alert';
+    title: string;
+    subtitle: string;
+    amountFormatted: string;
+    targetId: string;
+  }>;
   receivables: ReceivableRecord[];
   filings: GstFilingRecord[];
   brain: BrainFact[];
@@ -675,6 +705,142 @@ export async function askAdvisor(
     }),
   });
   return parseJsonOrThrow<AdvisorAnswer>(res);
+}
+
+export async function askAdvisorStream(
+  question: string,
+  options?: {
+    activeInvoiceId?: string;
+    chatId?: string;
+    onStep?: (step: AdvisorStepEvent) => void;
+  },
+): Promise<AdvisorAnswer> {
+  const res = await apiFetch('/api/advisor/ask-stream', {
+    method: 'POST',
+    headers: { ...baseHeaders(true), Accept: 'text/event-stream' },
+    body: JSON.stringify({
+      question,
+      ...(options?.activeInvoiceId ? { activeInvoiceId: options.activeInvoiceId } : {}),
+      ...(options?.chatId ? { chatId: options.chatId } : {}),
+    }),
+  });
+
+  if (!res.ok || !res.body) {
+    return askAdvisor(question, {
+      activeInvoiceId: options?.activeInvoiceId,
+      chatId: options?.chatId,
+    });
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalAnswer: AdvisorAnswer | null = null;
+  let streamError: string | null = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let sep = buffer.indexOf('\n\n');
+    while (sep !== -1) {
+      const chunk = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      let eventName = 'message';
+      let dataRaw = '';
+      for (const line of chunk.split('\n')) {
+        if (line.startsWith('event:')) eventName = line.slice(6).trim();
+        else if (line.startsWith('data:')) dataRaw += line.slice(5).trim();
+      }
+      if (dataRaw) {
+        try {
+          const parsed = JSON.parse(dataRaw) as unknown;
+          if (eventName === 'step') {
+            options?.onStep?.(parsed as AdvisorStepEvent);
+          } else if (eventName === 'done') {
+            finalAnswer = parsed as AdvisorAnswer;
+          } else if (eventName === 'error') {
+            streamError = (parsed as { message?: string }).message || 'Advisor query failed.';
+          }
+        } catch {
+          // Ignore malformed SSE frame
+        }
+      }
+      sep = buffer.indexOf('\n\n');
+    }
+  }
+
+  if (finalAnswer) return finalAnswer;
+  if (streamError) throw new Error(streamError);
+  throw new Error('Advisor stream ended unexpectedly.');
+}
+
+export async function transcribeDictationAudio(audioBlob: Blob): Promise<{
+  ok: boolean;
+  transcript: string;
+}> {
+  const form = new FormData();
+  form.append('audio', audioBlob, 'dictation.webm');
+  const res = await apiFetch('/api/voice/transcribe', {
+    method: 'POST',
+    headers: baseHeaders(false),
+    body: form,
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function queueDelayedAction(input: {
+  kind: 'send_reminder' | 'confirm_bank_alert' | 'mark_receivable_paid' | 'approve_bill';
+  targetId: string;
+  delayMs?: number;
+  payload?: {
+    channel?: 'email' | 'whatsapp' | 'copy';
+    subject?: string;
+    toEmail?: string;
+    body?: string;
+    label?: string;
+  };
+}): Promise<{
+  ok: boolean;
+  actionId: string;
+  status: 'QUEUED' | 'DISPATCHED' | 'CANCELLED' | 'FAILED';
+  executeAtIso: string;
+  delayMs: number;
+}> {
+  const res = await apiFetch('/api/advisor/actions/queue', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(input),
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function undoDelayedAction(actionId: string): Promise<{
+  ok: boolean;
+  actionId: string;
+  status: 'CANCELLED';
+}> {
+  const res = await apiFetch(`/api/advisor/actions/${encodeURIComponent(actionId)}/undo`, {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: '{}',
+  });
+  return parseJsonOrThrow(res);
+}
+
+export async function getDelayedActionStatus(actionId: string): Promise<{
+  actionId: string;
+  kind: string;
+  status: 'QUEUED' | 'DISPATCHED' | 'CANCELLED' | 'FAILED';
+  executeAtIso: string;
+  dispatchedAtIso?: string;
+  error?: string;
+}> {
+  const res = await apiFetch(`/api/advisor/actions/${encodeURIComponent(actionId)}`, {
+    headers: baseHeaders(),
+  });
+  return parseJsonOrThrow(res);
 }
 
 export async function fetchChats(): Promise<{ items: ChatSummaryItem[] }> {

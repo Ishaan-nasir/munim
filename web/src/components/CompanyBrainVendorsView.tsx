@@ -3,15 +3,15 @@
  */
 import { AlertTriangle, Brain, MessageSquareText, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { addBrainFact, type WorkspaceSummary } from '../lib/api';
+import { addBrainFact, type WorkspaceAlertItem, type WorkspaceSummary } from '../lib/api';
 import { PageTopBar } from './PageTopBar';
 
 interface CompanyBrainVendorsViewProps {
   summary: WorkspaceSummary | null;
   onOpenSidebarMobile: () => void;
-  onOpenSearch?: () => void;
+  alerts?: WorkspaceAlertItem[];
+  onSelectAlert?: (alert: WorkspaceAlertItem) => void;
   onOpenQueue?: () => void;
-  onOpenSettings?: () => void;
   reviewQueueCount?: number;
   onSummaryUpdated: (summary: WorkspaceSummary) => void;
   onAskMunim: (question: string) => void;
@@ -20,9 +20,9 @@ interface CompanyBrainVendorsViewProps {
 export function CompanyBrainVendorsView({
   summary,
   onOpenSidebarMobile,
-  onOpenSearch,
+  alerts,
+  onSelectAlert,
   onOpenQueue,
-  onOpenSettings,
   reviewQueueCount = 0,
   onSummaryUpdated,
   onAskMunim,
@@ -52,9 +52,9 @@ export function CompanyBrainVendorsView({
         title="Business Memory"
         eyebrow="Rules & Supplier Watchlist"
         onOpenSidebarMobile={onOpenSidebarMobile}
-        onOpenSearch={onOpenSearch}
+        alerts={alerts}
+        onSelectAlert={onSelectAlert}
         onOpenQueue={onOpenQueue}
-        onOpenSettings={onOpenSettings}
         reviewQueueCount={reviewQueueCount}
         actions={
           <button

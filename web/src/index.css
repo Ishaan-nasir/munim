@@ -1,12 +1,12 @@
 /**
- * Feature: Munim Flagship Typography, Liquid Frosted Glass & Dark Mode System (`web/src/index.css`)
+ * Feature: Munim Flagship Typography, Calm Luxury Dark Mode & Heavy Frosted Glass (`web/src/index.css`)
  * Use Cases:
- * - Clean geometric fintech sans (`Manrope` display/numerals + `Inter` UI copy) with quiet
- *   `Fraunces` serif strictly for editorial greetings & italic Voice Mode captions.
- * - Full Apple-inspired Liquid Frosted Glass surfaces across both Light Mode and Dark Mode
- *   (`[data-theme="dark"]`), with specular top edge highlights and obsidian-emerald depth.
- * - Smooth spring motion: sideways view transitions, sliding nav pill, water-droplet morph,
- *   Voice Mode rising sheet entrance, and concentric sonic ripple rings.
+ * - Clean geometric sans (`Manrope` display/numerals + `Inter` UI copy) + quiet `Fraunces` italic accents.
+ * - Calm Luxury Dark Mode (Obsidian + Pearl White `#F2F4F3` + Muted Sage-Emerald `#6EE7B7` +
+ *   Champagne Brass `#D6B97B`) — zero harsh neon colour mush.
+ * - Heavier `.munim-glass-heavy` for typing bar, search sheet & popovers so content underneath blurs cleanly.
+ * - Smooth micro-animations: accordion expand (`0fr -> 1fr`), starred-chat slide, modal pop,
+ *   water-droplet spring curves, and directional page transitions.
  */
 @import "tailwindcss";
 
@@ -16,27 +16,30 @@
   --munim-rail: #f0efe9;
   --munim-ink: #111714;
   --munim-muted: #666c68;
-  --munim-border: rgba(17, 23, 20, 0.065);
-  --munim-glass-bg: rgba(255, 255, 255, 0.72);
-  --munim-glass-border: rgba(255, 255, 255, 0.85);
+  --munim-border: rgba(17, 23, 20, 0.07);
+  --munim-glass-bg: rgba(255, 255, 255, 0.78);
+  --munim-glass-border: rgba(17, 23, 20, 0.065);
   --munim-glass-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.94),
-    0 10px 30px rgba(15, 51, 33, 0.048);
+    0 10px 28px rgba(15, 51, 33, 0.045);
+  --munim-heavy-bg: rgba(252, 251, 248, 0.92);
+  --munim-heavy-border: rgba(17, 23, 20, 0.09);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
-  --munim-bg: #070a08;
-  --munim-rail: #0d120f;
-  --munim-ink: #f3f6f3;
-  --munim-muted: #98a49c;
-  --munim-border: rgba(255, 255, 255, 0.1);
-  --munim-glass-bg: rgba(22, 27, 24, 0.62);
-  --munim-glass-border: rgba(255, 255, 255, 0.13);
+  --munim-bg: #090c0a;
+  --munim-rail: #0d1210;
+  --munim-ink: #f2f4f3;
+  --munim-muted: #9aa39d;
+  --munim-border: rgba(255, 255, 255, 0.095);
+  --munim-glass-bg: rgba(20, 24, 22, 0.72);
+  --munim-glass-border: rgba(255, 255, 255, 0.11);
   --munim-glass-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.17),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
-    0 18px 42px rgba(0, 0, 0, 0.56);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 16px 38px rgba(0, 0, 0, 0.5);
+  --munim-heavy-bg: rgba(19, 23, 21, 0.91);
+  --munim-heavy-border: rgba(255, 255, 255, 0.14);
 }
 
 @layer base {
@@ -59,7 +62,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid #16a34a;
+    outline: 2px solid #6ee7b7;
     outline-offset: 2px;
   }
 }
@@ -86,20 +89,30 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Signature Liquid Frosted Glass Surface */
+/* Standard Frosted Glass Surface */
 .munim-glass {
   background: var(--munim-glass-bg);
-  backdrop-filter: blur(24px) saturate(175%);
-  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
   border: 1px solid var(--munim-glass-border);
   box-shadow: var(--munim-glass-shadow);
 }
 
-/* Subtle Frosted Card Surface across Dashboard & Secondary Views */
+/* Heavy Smoky Frosted Glass (typing bar, alerts popover, search sheet, modals) */
+.munim-glass-heavy {
+  background: var(--munim-heavy-bg);
+  backdrop-filter: blur(32px) saturate(165%);
+  -webkit-backdrop-filter: blur(32px) saturate(165%);
+  border: 1px solid var(--munim-heavy-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 46px rgba(0, 0, 0, 0.24);
+}
+
 .munim-card {
   background: var(--munim-glass-bg);
-  backdrop-filter: blur(22px) saturate(165%);
-  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
   border: 1px solid var(--munim-glass-border);
   border-radius: 26px;
   box-shadow: var(--munim-glass-shadow);
@@ -107,80 +120,86 @@
 
 .munim-hero-forest {
   background:
-    radial-gradient(circle at 92% 8%, rgba(200, 240, 94, 0.2), transparent 44%),
-    radial-gradient(circle at 6% 96%, rgba(45, 168, 92, 0.24), transparent 46%),
-    linear-gradient(155deg, #0b2d1d 0%, #12482c 52%, #195e39 100%);
+    radial-gradient(circle at 92% 8%, rgba(200, 240, 94, 0.16), transparent 44%),
+    radial-gradient(circle at 6% 96%, rgba(45, 168, 92, 0.2), transparent 46%),
+    linear-gradient(155deg, #0b2d1d 0%, #12482c 52%, #175736 100%);
   box-shadow:
-    0 20px 44px rgba(11, 45, 29, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 20px 44px rgba(11, 45, 29, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
 }
 
 [data-theme='dark'] .munim-hero-forest {
   background:
-    radial-gradient(circle at 90% 10%, rgba(200, 240, 94, 0.18), transparent 46%),
-    radial-gradient(circle at 10% 94%, rgba(34, 197, 94, 0.18), transparent 48%),
-    linear-gradient(155deg, rgba(11, 42, 27, 0.92) 0%, rgba(16, 62, 38, 0.88) 54%, rgba(14, 48, 30, 0.94) 100%);
+    radial-gradient(circle at 92% 10%, rgba(110, 231, 183, 0.13), transparent 46%),
+    radial-gradient(circle at 8% 92%, rgba(22, 101, 52, 0.22), transparent 48%),
+    linear-gradient(155deg, #102018 0%, #132c20 58%, #0f2419 100%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    0 24px 52px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    0 22px 48px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
 .munim-analytics-dark {
   background:
-    radial-gradient(circle at 82% 16%, rgba(200, 240, 94, 0.12), transparent 46%),
+    radial-gradient(circle at 82% 16%, rgba(200, 240, 94, 0.1), transparent 46%),
     linear-gradient(160deg, #0f3a25 0%, #154e32 58%, #0d3220 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
 .munim-bank-card-primary {
   background:
-    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.16), transparent 48%),
-    linear-gradient(135deg, #0c3320 0%, #175736 62%, #1e6b43 100%);
+    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.14), transparent 48%),
+    linear-gradient(135deg, #0d2e1e 0%, #164b31 62%, #1b5c3c 100%);
   box-shadow:
     0 14px 30px rgba(12, 51, 32, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .munim-bank-card-secondary {
   background:
-    radial-gradient(circle at 88% 15%, rgba(255, 248, 220, 0.35), transparent 50%),
-    linear-gradient(135deg, #c9a55c 0%, #dfc27e 52%, #b68e42 100%);
+    radial-gradient(circle at 88% 15%, rgba(255, 248, 220, 0.3), transparent 50%),
+    linear-gradient(135deg, #c1a05a 0%, #d6b97b 52%, #ab8844 100%);
   box-shadow:
-    0 10px 24px rgba(146, 108, 36, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    0 10px 24px rgba(146, 108, 36, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
 }
 
 /* =====================================================================
- * DARK MODE — Cohesive Liquid Obsidian-Emerald Remapping Across All Views
+ * CALM LUXURY DARK MODE — Pearl White + Muted Sage + Champagne Brass
+ * Zero blanket neon-lime text override!
  * ===================================================================== */
 [data-theme='dark'] .bg-\[\#F6F5F1\],
 [data-theme='dark'] .bg-\[\#F6F2EA\],
 [data-theme='dark'] .bg-\[\#F5EFE6\],
 [data-theme='dark'] .bg-\[\#F4EFE6\] {
-  background-color: #070a08 !important;
+  background-color: #090c0a !important;
 }
 
 [data-theme='dark'] .bg-\[\#F1F0EB\],
 [data-theme='dark'] .bg-\[\#F1ECE2\],
 [data-theme='dark'] .bg-\[\#FAF6EE\] {
-  background-color: #0c120f !important;
+  background-color: #0e1311 !important;
 }
 
 [data-theme='dark'] .bg-\[\#FBF9F5\]\/95,
 [data-theme='dark'] .bg-\[\#FDFBF7\],
 [data-theme='dark'] .bg-\[\#FBF8F3\],
 [data-theme='dark'] .bg-\[\#FBF8F3\]\/95 {
-  background-color: rgba(16, 22, 19, 0.78) !important;
-  backdrop-filter: blur(22px) saturate(170%);
-  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  background-color: rgba(18, 22, 20, 0.86) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 [data-theme='dark'] .bg-white,
-[data-theme='dark'] .bg-white\/96 {
-  background-color: rgba(24, 30, 26, 0.76) !important;
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
+[data-theme='dark'] .bg-white\/96,
+[data-theme='dark'] .bg-white\/90,
+[data-theme='dark'] .bg-white\/80,
+[data-theme='dark'] .bg-white\/75,
+[data-theme='dark'] .bg-white\/70,
+[data-theme='dark'] .bg-\[\#FBF8F2\]\/90 {
+  background-color: rgba(24, 29, 26, 0.82) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
 }
 
 [data-theme='dark'] .bg-\[\#FAF9F6\],
@@ -194,53 +213,41 @@
 [data-theme='dark'] .bg-\[\#E6E3DB\],
 [data-theme='dark'] .bg-\[\#EAE6DC\],
 [data-theme='dark'] .bg-\[\#EAE1D0\],
+[data-theme='dark'] .bg-\[\#EFE9DC\],
+[data-theme='dark'] .bg-\[\#F4EEE2\],
 [data-theme='dark'] .bg-\[\#E3DAC6\] {
-  background-color: rgba(255, 255, 255, 0.11) !important;
+  background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 [data-theme='dark'] .bg-\[\#ECFDF5\],
 [data-theme='dark'] .bg-\[\#E8F2EC\],
+[data-theme='dark'] .bg-\[\#E8F1EB\],
 [data-theme='dark'] .bg-\[\#E6F2EA\],
 [data-theme='dark'] .bg-\[\#E2EFE6\],
 [data-theme='dark'] .bg-\[\#E4F0E9\],
+[data-theme='dark'] .bg-\[\#E7EFE9\],
 [data-theme='dark'] .bg-\[\#F2F8F3\],
 [data-theme='dark'] .bg-\[\#F2F7F3\],
+[data-theme='dark'] .bg-\[\#F0F7F2\],
 [data-theme='dark'] .bg-\[\#E3F1E7\] {
-  background-color: rgba(22, 163, 74, 0.18) !important;
-  border-color: rgba(74, 222, 128, 0.2) !important;
+  background-color: rgba(110, 231, 183, 0.13) !important;
+  border-color: rgba(110, 231, 183, 0.26) !important;
 }
 
-[data-theme='dark'] .bg-\[\#F3E7CE\] {
-  background-color: rgba(201, 165, 92, 0.18) !important;
-  border-color: rgba(223, 194, 126, 0.22) !important;
-}
-
-[data-theme='dark'] .text-\[\#4C3209\] {
-  color: #f3d78c !important;
-}
-
-[data-theme='dark'] .text-\[\#8A5B12\] {
-  color: #dfc27e !important;
-}
-
-[data-theme='dark'] .munim-gauge-track {
-  stroke: rgba(255, 255, 255, 0.12) !important;
-}
-
-[data-theme='dark'] .munim-gauge-tick-off {
-  stroke: rgba(255, 255, 255, 0.18) !important;
+[data-theme='dark'] .bg-\[\#F3E7CE\],
+[data-theme='dark'] .bg-\[\#FFFBEB\] {
+  background-color: rgba(214, 185, 123, 0.15) !important;
+  border-color: rgba(214, 185, 123, 0.24) !important;
 }
 
 [data-theme='dark'] .bg-\[\#FEF2F2\],
-[data-theme='dark'] .bg-\[\#FEE2E2\] {
-  background-color: rgba(220, 38, 38, 0.18) !important;
+[data-theme='dark'] .bg-\[\#FEE2E2\],
+[data-theme='dark'] .bg-\[\#FFF5F5\] {
+  background-color: rgba(248, 113, 113, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.25) !important;
 }
 
-[data-theme='dark'] .bg-\[\#FFFBEB\] {
-  background-color: rgba(217, 119, 6, 0.16) !important;
-}
-
-/* Dark Mode Ink */
+/* Primary & Secondary Ink — Crisp Pearl White + Muted Sage + Champagne Brass */
 [data-theme='dark'] .text-\[\#111714\],
 [data-theme='dark'] .text-\[\#141A16\],
 [data-theme='dark'] .text-\[\#161B17\],
@@ -251,7 +258,7 @@
 [data-theme='dark'] .text-\[\#344038\],
 [data-theme='dark'] .text-\[\#3D4840\],
 [data-theme='dark'] .text-\[\#3C423E\] {
-  color: #f0f4f1 !important;
+  color: #f2f4f3 !important;
 }
 
 [data-theme='dark'] .text-\[\#4C5A50\],
@@ -263,32 +270,48 @@
 [data-theme='dark'] .text-\[\#6F7570\],
 [data-theme='dark'] .text-\[\#756F63\],
 [data-theme='dark'] .text-\[\#8C8474\] {
-  color: #9ba79f !important;
+  color: #9ba59f !important;
 }
 
+/* Refined Muted Sage-Emerald instead of neon lime text mush */
 [data-theme='dark'] .text-\[\#0F3321\],
 [data-theme='dark'] .text-\[\#14532D\] {
-  color: #c8f05e !important;
+  color: #dcebe2 !important;
 }
 
-[data-theme='dark'] .text-\[\#15803D\] {
-  color: #4ade80 !important;
+[data-theme='dark'] .text-\[\#15803D\],
+[data-theme='dark'] .text-\[\#1B5E3A\] {
+  color: #6ee7b7 !important;
+}
+
+[data-theme='dark'] .text-\[\#4C3209\],
+[data-theme='dark'] .text-\[\#8A5B12\],
+[data-theme='dark'] .text-\[\#B45309\] {
+  color: #e2c588 !important;
 }
 
 [data-theme='dark'] .text-\[\#C2352B\],
 [data-theme='dark'] .text-\[\#B3261E\],
 [data-theme='dark'] .text-\[\#B91C1C\] {
-  color: #f87171 !important;
+  color: #fca5a5 !important;
 }
 
-/* Preserve crisp dark text inside luminous lime pills */
+/* Solid lime pill buttons preserve crisp dark ink */
 [data-theme='dark'] .bg-\[\#C8F05E\],
 [data-theme='dark'] .bg-\[\#D7F57A\] {
   color: #0b2216 !important;
 }
-[data-theme='dark'] .bg-\[\#C8F05E\] .text-\[\#0F3321\],
-[data-theme='dark'] .bg-\[\#D7F57A\] .text-\[\#0F3321\] {
+[data-theme='dark'] .bg-\[\#C8F05E\] *,
+[data-theme='dark'] .bg-\[\#D7F57A\] * {
   color: #0b2216 !important;
+}
+
+/* Dark Mode Gauge Track */
+[data-theme='dark'] .munim-gauge-track {
+  stroke: rgba(255, 255, 255, 0.12) !important;
+}
+[data-theme='dark'] .munim-gauge-tick-off {
+  stroke: rgba(255, 255, 255, 0.18) !important;
 }
 
 /* Dark Mode Borders */
@@ -298,6 +321,7 @@
 [data-theme='dark'] .border-\[\#E4DBCA\],
 [data-theme='dark'] .border-\[\#E5DEC9\],
 [data-theme='dark'] .border-\[\#EAE1D0\],
+[data-theme='dark'] .border-\[\#D8CEBB\],
 [data-theme='dark'] .border-\[\#0F3321\]\/10,
 [data-theme='dark'] .border-\[\#0F3321\]\/12,
 [data-theme='dark'] .border-\[\#0F3321\]\/\[0\.07\],
@@ -311,12 +335,12 @@
 [data-theme='dark'] input,
 [data-theme='dark'] select,
 [data-theme='dark'] textarea {
-  color: #f3f6f3;
+  color: #f2f4f3;
 }
 
 [data-theme='dark'] input::placeholder,
 [data-theme='dark'] textarea::placeholder {
-  color: #7d8981;
+  color: #7c8781;
 }
 
 [data-theme='dark'] .hover\:bg-\[\#E8E1D1\]:hover,
@@ -326,14 +350,14 @@
 [data-theme='dark'] .hover\:bg-\[\#E7E4DC\]:hover,
 [data-theme='dark'] .hover\:bg-\[\#F2F1EC\]:hover,
 [data-theme='dark'] .hover\:bg-\[\#FEF2F2\]:hover {
-  background-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: rgba(255, 255, 255, 0.09) !important;
 }
 
 [data-theme='dark'] .bg-\[\#F6F5F1\]\/94 {
-  background-color: rgba(12, 16, 14, 0.78) !important;
+  background-color: rgba(13, 17, 15, 0.88) !important;
 }
 
-/* Tactile button press */
+/* Smooth Micro-Animations */
 .munim-press {
   transition:
     transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -345,7 +369,51 @@
   transform: scale(0.965);
 }
 
-/* Directional sideways page transitions when switching tabs */
+/* Smooth Accordion Height Expand (Sample bills, ThoughtLine trace, etc.) */
+.munim-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.munim-accordion.is-open {
+  grid-template-rows: 1fr;
+}
+.munim-accordion > div {
+  overflow: hidden;
+}
+
+/* Starred chat glide-up into Starred section */
+@keyframes munimStarSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+    background-color: rgba(110, 231, 183, 0.2);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    background-color: transparent;
+  }
+}
+.munim-star-slide {
+  animation: munimStarSlideIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Modal confirmation popup spring entrance */
+@keyframes munimModalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.munim-modal-pop {
+  animation: munimModalPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes munimSlideFromRight {
   from {
     opacity: 0;
@@ -356,7 +424,6 @@
     transform: translate3d(0, 0, 0);
   }
 }
-
 @keyframes munimSlideFromLeft {
   from {
     opacity: 0;
@@ -367,16 +434,13 @@
     transform: translate3d(0, 0, 0);
   }
 }
-
 .munim-slide-right {
   animation: munimSlideFromRight 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
 .munim-slide-left {
   animation: munimSlideFromLeft 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Voice Mode rising full-screen sheet entrance */
 @keyframes munimSheetRise {
   from {
     opacity: 0;
@@ -387,32 +451,54 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 }
-
 .munim-sheet-rise {
   animation: munimSheetRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Concentric sonic orb ripple rings in Voice Mode (Image 3) */
-@keyframes munimRippleRing {
-  0% {
-    transform: scale(0.86);
-    opacity: 0.65;
-  }
-  70% {
-    transform: scale(1.62);
-    opacity: 0.14;
-  }
+/* Lattice 3x3 Loader cell pulse (reactbits.dev/micro/lattice-loader) */
+@keyframes munimLatticePulse {
+  0%,
   100% {
-    transform: scale(1.76);
-    opacity: 0;
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
-
-.munim-ripple-ring {
-  animation: munimRippleRing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+.munim-lattice-cell {
+  animation: munimLatticePulse 1.15s ease-in-out infinite;
 }
 
-/* Staggered card rise entrance */
+/* Voice pill equalizer bar */
+@keyframes munimVoiceBar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.munim-voice-bar {
+  animation: munimVoiceBar 0.78s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Eclipse voice sphere gentle rim orbit */
+@keyframes munimEclipseOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.munim-eclipse-orbit {
+  animation: munimEclipseOrbit 11s linear infinite;
+}
+
 @keyframes munimCardRise {
   from {
     opacity: 0;
@@ -423,28 +509,22 @@
     transform: translate3d(0, 0, 0);
   }
 }
-
 .munim-rise {
   animation: munimCardRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-
 .munim-delay-1 {
   animation-delay: 45ms;
 }
-
 .munim-delay-2 {
   animation-delay: 95ms;
 }
-
 .munim-delay-3 {
   animation-delay: 145ms;
 }
-
 .munim-delay-4 {
   animation-delay: 195ms;
 }
 
-/* Animated vertical spend bars */
 @keyframes munimBarGrow {
   from {
     transform: scaleY(0.08);
@@ -455,13 +535,11 @@
     opacity: 1;
   }
 }
-
 .munim-bar-grow {
   transform-origin: center bottom;
   animation: munimBarGrow 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Animated semi-circular gauge sweep */
 @keyframes munimArcSweep {
   from {
     stroke-dashoffset: 240;
@@ -470,38 +548,46 @@
     stroke-dashoffset: 0;
   }
 }
-
 .munim-arc-sweep {
   animation: munimArcSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Liquid water-droplet spring curves for Mic -> Voice -> Send morph */
 .munim-droplet-move {
   transition:
     transform 420ms cubic-bezier(0.34, 1.45, 0.64, 1),
     opacity 240ms ease;
 }
-
 .munim-droplet-icon {
   transition:
     transform 360ms cubic-bezier(0.34, 1.45, 0.64, 1),
     opacity 220ms ease;
 }
-
-/* Smooth sliding tab bar pill transition */
 .munim-nav-pill {
   transition:
     transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
     opacity 200ms ease;
 }
 
+@keyframes munimFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.munim-fade-up {
+  animation: munimFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .munim-scroll::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
-
 .munim-scroll::-webkit-scrollbar-thumb {
-  background: rgba(120, 124, 118, 0.35);
+  background: rgba(120, 128, 122, 0.32);
   border-radius: 9999px;
 }
 
@@ -509,13 +595,18 @@
   .munim-slide-right,
   .munim-slide-left,
   .munim-sheet-rise,
-  .munim-ripple-ring,
+  .munim-star-slide,
+  .munim-modal-pop,
+  .munim-lattice-cell,
+  .munim-voice-bar,
+  .munim-eclipse-orbit,
   .munim-rise,
   .munim-bar-grow,
   .munim-arc-sweep,
   .munim-droplet-move,
   .munim-droplet-icon,
-  .munim-nav-pill {
+  .munim-nav-pill,
+  .munim-accordion {
     animation: none !important;
     transition: none !important;
   }

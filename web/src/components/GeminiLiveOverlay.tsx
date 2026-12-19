@@ -24,9 +24,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import type { InvoiceRecord, StoredChatMessage } from '../lib/api';
+import type { InvoiceRecord, PaymentReminderDraft, StoredChatMessage } from '../lib/api';
 import type { LiveVideoMode, LiveVoiceStatus } from '../lib/live-voice';
 import type { MunimTheme } from '../lib/theme';
+import { ReminderApprovalCard } from './ReminderApprovalCard';
 
 interface GeminiLiveOverlayProps {
   theme?: MunimTheme;
@@ -37,6 +38,8 @@ interface GeminiLiveOverlayProps {
   videoMode: LiveVideoMode;
   videoStream: MediaStream | null;
   liveVerifiedInvoice: InvoiceRecord | null;
+  liveReminderDraft?: PaymentReminderDraft | null;
+  onWorkspaceRefresh?: () => void;
   recentMessages: StoredChatMessage[];
   onStartCamera: () => Promise<void>;
   onFlipCamera: () => Promise<void>;
@@ -68,6 +71,8 @@ export function GeminiLiveOverlay({
   videoMode,
   videoStream,
   liveVerifiedInvoice,
+  liveReminderDraft,
+  onWorkspaceRefresh,
   recentMessages,
   onStartCamera,
   onFlipCamera,
@@ -327,35 +332,66 @@ export function GeminiLiveOverlay({
         )}
       </div>
 
-      {/* Bottom Atmospheric Concentric Pulsating Orb + Compact Glass Controls (Image 3) */}
+      {/* Bottom Eclipse Glowing Voice Sphere (Image-4 blueprint) + Compact Action Fuse */}
       <div
-        className="relative z-10 flex flex-col items-center px-4 pb-8 pt-2"
+        className="relative z-10 flex flex-col items-center gap-4 px-4 pb-8 pt-2"
         style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom))' }}
       >
-        {/* Concentric Sonic Ripple Orb */}
-        <div className="relative mb-7 flex h-36 w-36 items-center justify-center">
-          {[0, 0.7, 1.4, 2.1].map((delay) => (
-            <span
-              key={delay}
-              className="munim-ripple-ring absolute h-20 w-20 rounded-full border border-white/30"
-              style={{ animationDelay: `${delay}s` }}
-            />
-          ))}
+        {/* Eclipse Obsidian Core + Orbiting Luminous Emerald-Sage Crescent Rim */}
+        <div className="relative flex h-40 w-40 items-center justify-center">
+          {/* Outer atmospheric halo */}
           <span
-            className="absolute h-28 w-28 rounded-full bg-white/15 blur-xl transition-transform duration-150"
-            style={{ transform: `scale(${coreScale * 1.05})` }}
-          />
-          <span
-            className="relative flex h-16 w-16 items-center justify-center rounded-full border-2 border-white/55 shadow-[0_0_40px_rgba(255,255,255,0.45)] transition-transform duration-150"
+            aria-hidden="true"
+            className="absolute h-36 w-36 rounded-full blur-2xl transition-transform duration-150"
             style={{
-              transform: `scale(${coreScale})`,
-              background:
-                'radial-gradient(circle at 38% 32%, #FFFFFF 0%, #E7F5CE 34%, #3E7B52 74%, #0F2318 100%)',
+              transform: `scale(${coreScale * 1.08})`,
+              background: isDark
+                ? 'radial-gradient(circle, rgba(110,231,183,0.34) 0%, rgba(214,185,123,0.12) 48%, rgba(0,0,0,0) 72%)'
+                : 'radial-gradient(circle, rgba(167,243,208,0.48) 0%, rgba(110,231,183,0.2) 50%, rgba(0,0,0,0) 74%)',
             }}
+          />
+
+          {/* Orbiting luminous eclipse crescent rim (scaled via wrapper so orbit keyframes never collide) */}
+          <span
+            aria-hidden="true"
+            className="absolute flex h-[116px] w-[116px] items-center justify-center transition-transform duration-150"
+            style={{ transform: `scale(${coreScale})` }}
           >
-            <span className="h-5 w-5 rounded-full bg-white/90 blur-[2px]" />
+            <span
+              className="munim-eclipse-orbit h-full w-full rounded-full"
+              style={{
+                background: isDark
+                  ? 'conic-gradient(from 15deg, rgba(242,244,243,0.92) 0deg, rgba(110,231,183,0.75) 75deg, rgba(52,211,153,0.16) 165deg, rgba(110,231,183,0.08) 250deg, rgba(214,185,123,0.55) 315deg, rgba(242,244,243,0.92) 360deg)'
+                  : 'conic-gradient(from 15deg, rgba(255,255,255,0.95) 0deg, rgba(167,243,208,0.85) 85deg, rgba(52,211,153,0.22) 180deg, rgba(214,185,123,0.42) 305deg, rgba(255,255,255,0.95) 360deg)',
+                boxShadow: isDark
+                  ? '0 0 38px rgba(110,231,183,0.28)'
+                  : '0 0 34px rgba(167,243,208,0.42)',
+              }}
+            />
           </span>
+
+          {/* Dark obsidian inner sphere eclipse shadow */}
+          <span
+            aria-hidden="true"
+            className="relative h-[106px] w-[106px] rounded-full transition-transform duration-150"
+            style={{
+              transform: `scale(${coreScale * 0.99})`,
+              background: isDark
+                ? 'radial-gradient(circle at 52% 62%, #050706 46%, #0B1410 74%, #1A3A2B 100%)'
+                : 'radial-gradient(circle at 52% 62%, #18231E 44%, #24362D 76%, #45725A 100%)',
+              boxShadow: 'inset 0 6px 18px rgba(255,255,255,0.14)',
+            }}
+          />
         </div>
+
+        {/* Compact Reminder Preview + 5s FuseButton beneath orb when drafted during Live Voice */}
+        {liveReminderDraft && (
+          <ReminderApprovalCard
+            compact
+            initialDraft={liveReminderDraft}
+            onLogged={onWorkspaceRefresh}
+          />
+        )}
 
         {/* Clean Frosted Action Bar */}
         <div className="flex items-center justify-center gap-3 rounded-full border border-white/15 bg-white/[0.08] px-3 py-2 backdrop-blur-2xl">

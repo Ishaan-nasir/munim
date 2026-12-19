@@ -8,7 +8,6 @@
  *   `History`, and bottom `Settings` profile trigger) + mobile 5-tab bottom navigation + Back stack.
  */
 import {
-  ArrowLeft,
   FileCheck2,
   LayoutDashboard,
   Menu,
@@ -35,12 +34,14 @@ import { GlobalSearchModal } from './components/SearchNotificationsBar';
 import { SettingsView } from './components/SettingsView';
 import {
   analyzeBill,
-  askAdvisor,
+  askAdvisorStream,
   type AuthMeResponse,
   type BatchScanResponse,
   type BusinessProfile,
   type ChatSummaryItem,
+  type ClarifyingQuestion,
   type ComplianceRulePack,
+  dismissBankAlert,
   fetchActivityHistory,
   fetchAdvisorSummary,
   fetchAuthMe,
@@ -74,6 +75,7 @@ import {
   type WorkspaceMember,
   type WorkspaceSummary,
 } from './lib/api';
+import type { ThoughtStep } from './components/micro/ThoughtLine';
 import { type LiveVideoMode, type LiveVoiceStatus, MunimVoiceController } from './lib/live-voice';
 import { applyTheme, getInitialTheme, type MunimTheme } from './lib/theme';
 
@@ -95,7 +97,7 @@ export function App() {
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
-  const [navStack, setNavStack] = useState<NavSection[]>([]);
+  const [, setNavStack] = useState<NavSection[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [folderModalOpen, setFolderModalOpen] = useState(false);
@@ -115,6 +117,22 @@ export function App() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<StoredChatMessage[]>([]);
   const [askingAgent, setAskingAgent] = useState(false);
+  const [thoughtSteps, setThoughtSteps] = useState<ThoughtStep[]>([]);
+  const [thoughtRunning, setThoughtRunning] = useState(false);
+  const [thoughtDurationMs, setThoughtDurationMs] = useState<number | undefined>(undefined);
+  const [clarifyingQuestion, setClarifyingQuestion] = useState<ClarifyingQuestion | null>(null);
+
+  // Global Cmd+K / Ctrl+K shortcut to open Universal Search sheet
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const [voiceId, setVoiceId] = useState('en-in-advisor-3');
   const [voiceStatus, setVoiceStatus] = useState<LiveVoiceStatus>('idle');
@@ -366,19 +384,10 @@ export function App() {
     setMobileDrawerOpen(false);
   };
 
-  const goBack = () => {
-    setNavStack((prev) => {
-      if (prev.length === 0) return prev;
-      const next = [...prev];
-      const target = next.pop()!;
-      transitionToSection(target);
-      return next;
-    });
-  };
-
   const handleAskText = async (question: string) => {
     setErrorToast(null);
     setLiveReminderDraft(null);
+    setClarifyingQuestion(null);
     const optimisticMsg: StoredChatMessage = {
       id: `opt_${Date.now()}`,
       role: 'user',
@@ -387,15 +396,29 @@ export function App() {
     };
     setChatMessages((prev) => [...prev, optimisticMsg]);
     setAskingAgent(true);
+    setThoughtSteps([{ label: 'Opening workspace ledger', detail: 'Preparing context' }]);
+    setThoughtRunning(true);
+    const startedAt = Date.now();
 
     try {
-      const ans = await askAdvisor(question, {
+      const ans = await askAdvisorStream(question, {
         ...(activeInvoice ? { activeInvoiceId: activeInvoice.id } : {}),
         ...(activeChatId ? { chatId: activeChatId } : {}),
+        onStep: (step) => {
+          setThoughtSteps((prev) => {
+            if (prev.some((s) => s.label === step.label && s.detail === step.detail)) return prev;
+            return [...prev, step];
+          });
+        },
       });
+      setThoughtDurationMs(Date.now() - startedAt);
+      setThoughtRunning(false);
       if (ans.chatId) {
         activeChatIdRef.current = ans.chatId;
         setActiveChatId(ans.chatId);
+      }
+      if (ans.clarifyingQuestion) {
+        setClarifyingQuestion(ans.clarifyingQuestion);
       }
       const aiMsg: StoredChatMessage = {
         id: `ans_${Date.now()}`,
@@ -416,6 +439,7 @@ export function App() {
       setChats(nextChats.items);
       setSummary(nextSum);
     } catch (err) {
+      setThoughtRunning(false);
       setErrorToast(err instanceof Error ? err.message : 'Advisor request failed.');
     } finally {
       setAskingAgent(false);
@@ -541,6 +565,9 @@ export function App() {
     setNavStack([]);
     setActiveSection('agent');
     setLiveReminderDraft(null);
+    setThoughtSteps([]);
+    setThoughtRunning(false);
+    setClarifyingQuestion(null);
     try {
       const res = await fetchChatById(chatId);
       activeChatIdRef.current = res.chat.id;
@@ -560,6 +587,10 @@ export function App() {
     setChatMessages([]);
     setLiveReminderDraft(null);
     setLastAnalyzedInvoice(null);
+    setThoughtSteps([]);
+    setThoughtRunning(false);
+    setThoughtDurationMs(undefined);
+    setClarifyingQuestion(null);
   };
 
   const handleToggleStar = async (chatId: string) => {
@@ -666,9 +697,6 @@ export function App() {
     );
   }
 
-  const isMoneyTab =
-    activeSection === 'dashboard' || activeSection === 'receivables' || activeSection === 'gst';
-
   return (
     <div className="relative flex h-[100dvh] w-screen overflow-hidden bg-[#F1ECE2] text-[#161B17]">
       {/* Desktop Permanent Left Sidebar */}
@@ -769,44 +797,6 @@ export function App() {
           </div>
         )}
 
-        {/* Back Stack Bar when drilling in from Advisor, Review Queue, Search, or Alerts */}
-        {navStack.length > 0 && (
-          <div className="z-20 flex items-center border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-1.5">
-            <button
-              type="button"
-              onClick={goBack}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#14532D] hover:underline"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to {navStack[navStack.length - 1] === 'agent' ? 'Advisor' : navStack[navStack.length - 1]}
-            </button>
-          </div>
-        )}
-
-        {/* Mobile Money Sub-Switcher when viewing Dashboard / Receivables / GST */}
-        {isMoneyTab && (
-          <div className="munim-scroll flex items-center gap-1.5 overflow-x-auto border-b border-[#E4DBCA] bg-[#FAF6EE] px-4 py-2 lg:hidden">
-            {[
-              { id: 'dashboard' as const, label: 'Cash Forecast' },
-              { id: 'receivables' as const, label: 'Receivables' },
-              { id: 'gst' as const, label: 'GST & ITC' },
-            ].map((sub) => (
-              <button
-                key={sub.id}
-                type="button"
-                onClick={() => setActiveSection(sub.id)}
-                className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${
-                  activeSection === sub.id
-                    ? 'bg-[#14532D] text-[#F5EFE6]'
-                    : 'border border-[#DFD5C2] bg-[#FBF8F3] text-[#3D4840]'
-                }`}
-              >
-                {sub.label}
-              </button>
-            ))}
-          </div>
-        )}
-
         <div
           key={activeSection}
           className={`min-h-0 flex-1 overflow-hidden ${
@@ -821,6 +811,11 @@ export function App() {
             <AgentView
               messages={chatMessages}
               loading={askingAgent}
+              thoughtSteps={thoughtSteps}
+              thoughtRunning={thoughtRunning}
+              thoughtDurationMs={thoughtDurationMs}
+              clarifyingQuestion={clarifyingQuestion}
+              onDismissClarifying={() => setClarifyingQuestion(null)}
               voiceStatus={voiceStatus}
               voiceDetail={voiceDetail}
               audioLevel={audioLevel}
@@ -838,15 +833,12 @@ export function App() {
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
               onOpenInvoice={handleOpenInvoice}
               onOpenSection={(sec) => navigateWithBack(sec)}
-              onOpenSearch={() => setSearchOpen(true)}
               alerts={alerts}
               onSelectAlert={handleSelectAlert}
               lastAnalyzedInvoice={lastAnalyzedInvoice}
               liveReminderDraft={liveReminderDraft}
               onWorkspaceRefresh={() => void refreshWorkspace()}
               userName={currentUser.name}
-              recentChats={chats.slice(0, 3)}
-              onSelectChat={(id) => void handleSelectChat(id)}
               theme={theme}
             />
           )}
@@ -855,9 +847,18 @@ export function App() {
             <ReviewQueueView
               queue={reviewQueue}
               onOpenItem={handleOpenQueueItem}
+              onDismissItem={async (item) => {
+                if (item.kind === 'bank_alert') {
+                  await dismissBankAlert(item.targetId);
+                  await refreshWorkspace();
+                } else if (item.kind === 'bill') {
+                  await submitDecision(item.targetId, 'REJECTED', 'Cleared from Review Queue');
+                  await refreshWorkspace();
+                }
+              }}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
-              onOpenSettings={() => navigateWithBack('settings')}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
             />
           )}
 
@@ -868,7 +869,8 @@ export function App() {
               onSyncInbox={handleSyncInbox}
               syncingInbox={syncingInbox}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
               onOpenQueue={() => navigateWithBack('queue')}
               reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onOpenFolderScan={() => setFolderModalOpen(true)}
@@ -908,9 +910,9 @@ export function App() {
               summary={summary}
               bankAlerts={gmailStatus?.alerts ?? []}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
               onOpenQueue={() => navigateWithBack('queue')}
-              onOpenSettings={() => navigateWithBack('settings')}
               reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onAskMunim={handleAskFromAnyView}
               onSummaryUpdated={(s) => setSummary(s)}
@@ -922,9 +924,9 @@ export function App() {
             <GstReportsView
               summary={summary}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
               onOpenQueue={() => navigateWithBack('queue')}
-              onOpenSettings={() => navigateWithBack('settings')}
               reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onAskMunim={handleAskFromAnyView}
               onSummaryUpdated={(s) => setSummary(s)}
@@ -935,9 +937,9 @@ export function App() {
             <CompanyBrainVendorsView
               summary={summary}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
               onOpenQueue={() => navigateWithBack('queue')}
-              onOpenSettings={() => navigateWithBack('settings')}
               reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onSummaryUpdated={(s) => setSummary(s)}
               onAskMunim={handleAskFromAnyView}
@@ -948,9 +950,9 @@ export function App() {
             <HistoryView
               entries={historyEntries}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchOpen(true)}
+              alerts={alerts}
+              onSelectAlert={handleSelectAlert}
               onOpenQueue={() => navigateWithBack('queue')}
-              onOpenSettings={() => navigateWithBack('settings')}
               reviewQueueCount={reviewQueue?.totalCount ?? 0}
             />
           )}
@@ -1077,6 +1079,7 @@ export function App() {
           onSelectBill={handleOpenInvoice}
           onSelectChat={(id) => void handleSelectChat(id)}
           onOpenSection={(sec) => navigateWithBack(sec)}
+          onQuickAsk={handleAskFromAnyView}
         />
 
         <FolderGapFillerModal
@@ -1102,6 +1105,8 @@ export function App() {
             videoMode={liveVideoMode}
             videoStream={liveVideoStream}
             liveVerifiedInvoice={liveVerifiedInvoice}
+            liveReminderDraft={liveReminderDraft}
+            onWorkspaceRefresh={() => void refreshWorkspace()}
             recentMessages={chatMessages}
             onStartCamera={async () => {
               await voiceCtrlRef.current?.startCamera();

@@ -1,11 +1,7 @@
 /**
- * Feature: Voice-First Advisor View w/ Frosted Glass, Bento Home & Water-Droplet Morph (`components/AgentView.tsx`)
- * Use Cases:
- * - Always renders the FULL scrollable chat/voice transcript (zero `inputMode === 'voice'` truncation bug!).
- * - Zero green left-edge borders — clean Liquid Frosted Glass message bubbles in both Light & Dark mode.
- * - New-chat canvas modeled on Reference Image 2: asymmetric 3-tile quick-action bento + Recent Chats pills.
- * - Liquid SVG water-droplet morph: typing text glides the Mic droplet into the Voice orb while rotating
- *   it into the Send button; deleting text separates the droplet back smoothly.
+ * Feature: Voice-First Advisor View w/ Frosted Glass, Antigravity Field, ThoughtLine,
+ *          VoicePill Dictation, Clarifying Questions & Detached Water-Droplet Morph
+ * (`components/AgentView.tsx`)
  */
 import {
   ArrowRight,
@@ -15,20 +11,19 @@ import {
   FileSearch,
   FolderOpen,
   Menu,
-  MessageSquareText,
   Mic,
   Plus,
   ReceiptIndianRupee,
-  Search,
   Send,
-  Settings,
+  Sparkles,
   SquarePen,
   Upload,
+  X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type {
   AdvisorCitation,
-  ChatSummaryItem,
+  ClarifyingQuestion,
   InvoiceRecord,
   PaymentReminderDraft,
   SampleBill,
@@ -37,7 +32,9 @@ import type {
 } from '../lib/api';
 import { LiveVoiceStatus } from '../lib/live-voice';
 import type { MunimTheme } from '../lib/theme';
-import { AcousticDotWave } from './AcousticDotWave';
+import { AntigravityField } from './micro/AntigravityField';
+import { ThoughtLine, type ThoughtStep } from './micro/ThoughtLine';
+import { VoicePill } from './micro/VoicePill';
 import { MunimMark } from './MunimMark';
 import { ReminderApprovalCard } from './ReminderApprovalCard';
 import { NotificationsBellPopover } from './SearchNotificationsBar';
@@ -49,9 +46,20 @@ export const VOICE_OPTIONS = [
   { id: 'en-in-advisor-5', shortLabel: 'Dev', label: 'Dev · Calm Counsel' },
 ] as const;
 
+const HOME_SUGGESTIONS = [
+  { label: "Who hasn't paid their bills yet?", prompt: "Who hasn't paid their bills yet? Draft a reminder for the most overdue party." },
+  { label: 'Is my Nov/Dec GST filed?', prompt: 'Is my Nov/Dec GST filed and how much ITC is at risk?' },
+  { label: 'Show high-risk bills to hold', prompt: 'Show high-risk supplier bills I should hold before paying.' },
+];
+
 interface AgentViewProps {
   messages: StoredChatMessage[];
   loading: boolean;
+  thoughtSteps?: ThoughtStep[];
+  thoughtRunning?: boolean;
+  thoughtDurationMs?: number;
+  clarifyingQuestion?: ClarifyingQuestion | null;
+  onDismissClarifying?: () => void;
   voiceStatus: LiveVoiceStatus;
   voiceDetail?: string;
   audioLevel: number;
@@ -71,23 +79,24 @@ interface AgentViewProps {
   onOpenSection: (
     section: 'dashboard' | 'documents' | 'receivables' | 'gst' | 'brain' | 'settings',
   ) => void;
-  onOpenSearch: () => void;
   alerts: WorkspaceAlertItem[];
   onSelectAlert: (alert: WorkspaceAlertItem) => void;
   lastAnalyzedInvoice?: InvoiceRecord | null;
   liveReminderDraft?: PaymentReminderDraft | null;
   onWorkspaceRefresh: () => void;
   userName?: string;
-  recentChats?: ChatSummaryItem[];
-  onSelectChat?: (chatId: string) => void;
   theme?: MunimTheme;
 }
 
 export function AgentView({
   messages,
   loading,
+  thoughtSteps = [],
+  thoughtRunning = false,
+  thoughtDurationMs,
+  clarifyingQuestion,
+  onDismissClarifying,
   voiceStatus,
-  audioLevel,
   voiceId,
   onChangeVoiceId,
   samples,
@@ -102,24 +111,25 @@ export function AgentView({
   onOpenSidebarMobile,
   onOpenInvoice,
   onOpenSection,
-  onOpenSearch,
   alerts,
   onSelectAlert,
   lastAnalyzedInvoice,
   liveReminderDraft,
   onWorkspaceRefresh,
   userName,
-  recentChats = [],
-  onSelectChat,
   theme = 'light',
 }: AgentViewProps) {
   const [draftInput, setDraftInput] = useState('');
+  const [dictating, setDictating] = useState(false);
+  const [dictationErr, setDictationErr] = useState<string | null>(null);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
+  const isDark = theme === 'dark';
   const isVoiceLive =
     voiceStatus === 'connecting' || voiceStatus === 'listening' || voiceStatus === 'speaking';
   const hasDraft = draftInput.trim().length > 0;
@@ -128,14 +138,22 @@ export function AgentView({
   const currentVoice =
     VOICE_OPTIONS.find((v) => v.id === voiceId) ?? VOICE_OPTIONS[0];
 
+  const hasMessages = messages.length > 0 || Boolean(liveReminderDraft) || loading || analyzing;
+
+  // Fix: Opening New Chat always resets scroll back to top so Bento home is never clipped!
   useEffect(() => {
+    if (!hasMessages) {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
+      return;
+    }
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, loading, liveReminderDraft]);
+  }, [hasMessages, messages.length, loading, liveReminderDraft, thoughtSteps.length]);
 
   const handleSubmit = async () => {
     const q = draftInput.trim();
     if (!q || loading) return;
     setDraftInput('');
+    onDismissClarifying?.();
     await onAskText(q);
   };
 
@@ -151,15 +169,13 @@ export function AgentView({
     }
   };
 
-  const hasMessages = messages.length > 0 || Boolean(liveReminderDraft);
-
   return (
     <div className="relative flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
-      {/* Hidden SVG Liquid Goo Filter for the Mic -> Voice -> Send Water-Droplet Morph */}
+      {/* Hidden SVG Liquid Goo Filter for the detached Mic -> Voice -> Send Water-Droplet Morph */}
       <svg className="pointer-events-none absolute h-0 w-0" aria-hidden="true">
         <defs>
           <filter id="munim-droplet-goo">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="4.2" result="blur" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="4.0" result="blur" />
             <feColorMatrix
               in="blur"
               mode="matrix"
@@ -171,7 +187,7 @@ export function AgentView({
         </defs>
       </svg>
 
-      {/* Top Header (kept crisp with all existing utility actions intact) */}
+      {/* Clean Top Header — ONLY Menu (mobile), Voice Persona, Alerts Popover & New Chat */}
       <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
           <button
@@ -183,12 +199,11 @@ export function AgentView({
             <Menu className="h-4 w-4" />
           </button>
 
-          {/* Voice Persona Selector */}
           <div className="relative min-w-0">
             <button
               type="button"
               onClick={() => setVoiceMenuOpen((v) => !v)}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[#161B17] hover:bg-[#EAE1D0]/70"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-[#161B17] hover:bg-[#EAE1D0]/60"
             >
               <span className="font-display font-bold text-[#0F3321]">Munim</span>
               <span className="text-[#6B6559]">{currentVoice.shortLabel}</span>
@@ -196,7 +211,7 @@ export function AgentView({
             </button>
 
             {voiceMenuOpen && (
-              <div className="munim-glass absolute left-0 top-11 z-40 w-56 rounded-2xl p-1.5">
+              <div className="munim-glass-heavy munim-modal-pop absolute left-0 top-11 z-40 w-56 rounded-2xl p-1.5 shadow-xl">
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
                   Gemini 4 Live Voice
                 </div>
@@ -226,25 +241,7 @@ export function AgentView({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onOpenSearch}
-            title="Search workspace"
-            aria-label="Search workspace"
-            className="munim-glass munim-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#161B17]"
-          >
-            <Search className="h-4 w-4" />
-          </button>
           <NotificationsBellPopover alerts={alerts} onSelectAlert={onSelectAlert} />
-          <button
-            type="button"
-            onClick={() => onOpenSection('settings')}
-            title="Business profile & settings"
-            aria-label="Settings"
-            className="munim-glass munim-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#161B17]"
-          >
-            <Settings className="h-4 w-4" />
-          </button>
           <button
             type="button"
             onClick={onNewChat}
@@ -257,14 +254,17 @@ export function AgentView({
         </div>
       </header>
 
-      {/* Main Scrollable Stage — ALWAYS renders full transcript when messages exist */}
-      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-48 sm:px-8 lg:pb-44">
+      {/* Main Scrollable Stage */}
+      <div
+        ref={scrollRef}
+        className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-48"
+      >
         <div className="mx-auto flex min-h-full max-w-2xl flex-col">
           {!hasMessages ? (
-            /* New-Chat Asymmetric Bento Home (modeled on Reference Image 2 in Munim palette) */
-            <div className="munim-rise my-auto flex flex-col justify-center py-4">
+            /* New-Chat Asymmetric Bento Home w/ 3 Suggestion Prompt Pills */
+            <div className="munim-rise my-auto flex flex-col justify-center py-3">
               <div className="mb-5">
-                <div className="mb-2.5 flex items-center gap-2">
+                <div className="mb-2 flex items-center gap-2">
                   <MunimMark size={26} />
                   <span className="text-xs font-medium text-[#6B6559]">
                     Hello {firstName}
@@ -277,30 +277,44 @@ export function AgentView({
                 </h1>
               </div>
 
-              {/* Asymmetric 3-Tile Bento Grid (Image 2 geometry) */}
+              {/* Asymmetric 3-Tile Bento Grid (Calm Luxury Light & Dark tuned) */}
               <div className="grid grid-cols-2 gap-3">
-                {/* Tall Left Hero Tile: Check a Bill */}
                 <button
                   type="button"
                   onClick={() => cameraInputRef.current?.click()}
-                  className="munim-press row-span-2 flex min-h-[176px] flex-col justify-between rounded-[26px] border border-[#0F3321]/[0.06] bg-[#D7F57A] p-4.5 text-left shadow-[0_12px_28px_rgba(128,180,35,0.16)] transition-transform hover:brightness-[0.98]"
+                  className={`munim-press row-span-2 flex min-h-[172px] flex-col justify-between rounded-[26px] border p-4.5 text-left transition-transform ${
+                    isDark
+                      ? 'border-[#6EE7B7]/25 bg-gradient-to-br from-[#132A1E] to-[#0D1E15] text-[#F2F4F3] shadow-[0_12px_28px_rgba(0,0,0,0.45)]'
+                      : 'border-[#0F3321]/[0.06] bg-[#D7F57A] text-[#0F3321] shadow-[0_12px_28px_rgba(128,180,35,0.16)]'
+                  }`}
                 >
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/75 text-[#0F3321]">
+                  <span
+                    className={`flex h-10 w-10 items-center justify-center rounded-full ${
+                      isDark ? 'bg-[#6EE7B7]/15 text-[#6EE7B7]' : 'bg-white/75 text-[#0F3321]'
+                    }`}
+                  >
                     <Camera className="h-5 w-5" strokeWidth={2} />
                   </span>
                   <div>
-                    <p className="font-display text-[19px] leading-tight font-bold text-[#0F3321]">
+                    <p
+                      className={`font-display text-[19px] leading-tight font-bold ${
+                        isDark ? 'text-[#F2F4F3]' : 'text-[#0F3321]'
+                      }`}
+                    >
                       Check a
                       <br />
                       Supplier Bill
                     </p>
-                    <p className="mt-1 text-[11px] font-medium text-[#1D4A2A]">
+                    <p
+                      className={`mt-1 text-[11px] font-medium ${
+                        isDark ? 'text-[#9DB0A5]' : 'text-[#1D4A2A]'
+                      }`}
+                    >
                       Camera, PDF or kacha parchi
                     </p>
                   </div>
                 </button>
 
-                {/* Top-Right Tile: Who Owes Me? */}
                 <button
                   type="button"
                   onClick={() =>
@@ -308,17 +322,28 @@ export function AgentView({
                       "Who hasn't paid their bills yet? Draft a reminder for Sharma Hardware.",
                     )
                   }
-                  className="munim-press flex min-h-[82px] flex-col justify-between rounded-[24px] border border-[#0F3321]/[0.08] bg-[#E4F0E9] p-3.5 text-left backdrop-blur-md"
+                  className={`munim-press flex min-h-[80px] flex-col justify-between rounded-[24px] border p-3.5 text-left backdrop-blur-md ${
+                    isDark
+                      ? 'border-white/10 bg-[#141D18] text-[#F2F4F3]'
+                      : 'border-[#0F3321]/[0.08] bg-[#E4F0E9] text-[#0F3321]'
+                  }`}
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-[#0F3321]">
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                      isDark ? 'bg-[#6EE7B7]/15 text-[#6EE7B7]' : 'bg-white/75 text-[#0F3321]'
+                    }`}
+                  >
                     <ReceiptIndianRupee className="h-4 w-4" strokeWidth={2} />
                   </span>
-                  <span className="font-display text-[13px] font-bold text-[#0F3321]">
+                  <span
+                    className={`font-display text-[13px] font-bold ${
+                      isDark ? 'text-[#F2F4F3]' : 'text-[#0F3321]'
+                    }`}
+                  >
                     Who Owes Me?
                   </span>
                 </button>
 
-                {/* Bottom-Right Tile: Scan Folder / GST */}
                 <button
                   type="button"
                   onClick={() =>
@@ -326,43 +351,56 @@ export function AgentView({
                       ? onOpenFolderScan()
                       : void onAskText('Is my Nov/Dec GST filed and how much ITC is at risk?')
                   }
-                  className="munim-press flex min-h-[82px] flex-col justify-between rounded-[24px] border border-[#B45309]/[0.1] bg-[#F3E7CE] p-3.5 text-left backdrop-blur-md"
+                  className={`munim-press flex min-h-[80px] flex-col justify-between rounded-[24px] border p-3.5 text-left backdrop-blur-md ${
+                    isDark
+                      ? 'border-[#D6B97B]/25 bg-[#1B1812] text-[#F2F4F3]'
+                      : 'border-[#B45309]/[0.1] bg-[#F3E7CE] text-[#4C3209]'
+                  }`}
                 >
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/70 text-[#8A5B12]">
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                      isDark ? 'bg-[#D6B97B]/18 text-[#D6B97B]' : 'bg-white/75 text-[#8A5B12]'
+                    }`}
+                  >
                     <FolderOpen className="h-4 w-4" strokeWidth={2} />
                   </span>
-                  <span className="font-display text-[13px] font-bold text-[#4C3209]">
+                  <span
+                    className={`font-display text-[13px] font-bold ${
+                      isDark ? 'text-[#F5E6C4]' : 'text-[#4C3209]'
+                    }`}
+                  >
                     Scan Folder
                   </span>
                 </button>
               </div>
 
-              {/* Recent Chats Frosted Pills (Image 2 bottom stack) */}
-              {recentChats.length > 0 && onSelectChat && (
-                <div className="mt-6">
-                  <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B6559]">
-                    Recent Chats
-                  </p>
-                  <div className="space-y-2">
-                    {recentChats.slice(0, 3).map((chat) => (
-                      <button
-                        key={chat.id}
-                        type="button"
-                        onClick={() => onSelectChat(chat.id)}
-                        className="munim-glass munim-press flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left text-[12px] font-medium text-[#161B17]"
-                      >
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E6F2EA] text-[#0F3321]">
-                          <MessageSquareText className="h-3.5 w-3.5" />
+              {/* Restored 3 Frosted Suggestion Prompt Pills */}
+              <div className="mt-6">
+                <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B6559]">
+                  Suggestions
+                </p>
+                <div className="space-y-2">
+                  {HOME_SUGGESTIONS.map((s) => (
+                    <button
+                      key={s.label}
+                      type="button"
+                      onClick={() => void onAskText(s.prompt)}
+                      className="munim-glass-heavy munim-press flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#161B17]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#15803D]/12 text-[#15803D]">
+                          <Sparkles className="h-3.5 w-3.5" />
                         </span>
-                        <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                      </button>
-                    ))}
-                  </div>
+                        <span className="truncate">{s.label}</span>
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6B6559]" />
+                    </button>
+                  ))}
                 </div>
-              )}
+              </div>
             </div>
           ) : (
-            /* Full Scrollable Frosted Glass Transcript (zero green left-border tints!) */
+            /* Full Scrollable Frosted Glass Transcript */
             <div className="space-y-3.5 pt-2">
               {messages.map((msg) => (
                 <div
@@ -372,11 +410,11 @@ export function AgentView({
                   }`}
                 >
                   {msg.role === 'user' ? (
-                    <div className="max-w-[84%] rounded-[22px] rounded-br-md border border-[#111714]/[0.06] bg-[#EAE6DC]/85 px-4 py-2.5 text-[14px] leading-relaxed text-[#111714] backdrop-blur-md">
+                    <div className="max-w-[84%] rounded-[22px] rounded-br-md border border-[#111714]/[0.06] bg-[#EAE6DC]/90 px-4 py-2.5 text-[14px] leading-relaxed text-[#111714] backdrop-blur-md">
                       {msg.text}
                     </div>
                   ) : (
-                    <div className="munim-glass max-w-[94%] space-y-3 rounded-[24px] p-4 sm:max-w-[90%]">
+                    <div className="munim-glass-heavy max-w-[94%] space-y-3 rounded-[24px] p-4 sm:max-w-[90%]">
                       <div>
                         {msg.toolUsed && (
                           <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#6B6559]">
@@ -456,6 +494,17 @@ export function AgentView({
                 </div>
               ))}
 
+              {/* Real Agentic ThoughtLine w/ LatticeLoader */}
+              {(thoughtRunning || thoughtSteps.length > 0) && (
+                <div className="pt-1">
+                  <ThoughtLine
+                    steps={thoughtSteps}
+                    running={thoughtRunning}
+                    durationMs={thoughtDurationMs}
+                  />
+                </div>
+              )}
+
               {liveReminderDraft && (
                 <ReminderApprovalCard
                   initialDraft={liveReminderDraft}
@@ -464,7 +513,7 @@ export function AgentView({
               )}
 
               {lastAnalyzedInvoice && (
-                <div className="munim-glass flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
+                <div className="munim-glass-heavy flex items-center justify-between gap-3 rounded-2xl px-4 py-2.5 text-xs">
                   <div className="min-w-0">
                     <span className="font-semibold text-[#161B17]">
                       Latest analyzed: {lastAnalyzedInvoice.supplierName} (#
@@ -494,11 +543,14 @@ export function AgentView({
                 </div>
               )}
 
-              {(loading || analyzing) && (
-                <div className="munim-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#0F3321]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#15803D]" />
-                  {analyzing ? 'Scanning bill & running BigInt checks…' : 'Checking your ledger…'}
-                </div>
+              {analyzing && (
+                <ThoughtLine
+                  running
+                  steps={[
+                    { label: 'Scanning document with Gemini Vision', detail: 'Extracting GSTIN & line items' },
+                    { label: 'Running exact BigInt math checks', detail: 'Duplicate & mod-36 validation' },
+                  ]}
+                />
               )}
 
               <div ref={endRef} />
@@ -507,18 +559,91 @@ export function AgentView({
         </div>
       </div>
 
-      {/* Bottom 3D Perspective Acoustic Dot-Wave Canvas + Frosted Input Capsule */}
+      {/* Lower-Stage Non-Reactive Antigravity Particle Field + Heavier Frosted Bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        <AcousticDotWave
-          active={isVoiceLive || loading}
-          audioLevel={audioLevel}
+        <AntigravityField
+          active={isVoiceLive || loading || thoughtRunning}
           theme={theme}
-          className="h-48 sm:h-56"
+          className="h-64 sm:h-72"
         />
 
-        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-5">
-          <div className="munim-glass relative flex items-center gap-1.5 rounded-[32px] px-2 py-2">
-            {/* Hidden Camera & File Inputs */}
+        {/* Soft bottom fade scrim so text behind typing bar stays calm & uncluttered */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
+          style={{
+            background: isDark
+              ? 'linear-gradient(to top, rgba(9,12,10,0.92) 45%, rgba(9,12,10,0) 100%)'
+              : 'linear-gradient(to top, rgba(246,245,241,0.92) 45%, rgba(246,245,241,0) 100%)',
+          }}
+        />
+
+        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl space-y-2.5 px-4 sm:px-6 lg:bottom-5">
+          {/* Numbered Clarifying Question Card (Image-2 blueprint) */}
+          {clarifyingQuestion && (
+            <div className="munim-glass-heavy munim-modal-pop rounded-[24px] border border-[#111714]/12 p-3.5 shadow-xl">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  {clarifyingQuestion.stepLabel && (
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
+                      {clarifyingQuestion.stepLabel}
+                    </div>
+                  )}
+                  <p className="mt-0.5 text-[13px] font-semibold text-[#111714]">
+                    {clarifyingQuestion.question}
+                  </p>
+                </div>
+                {onDismissClarifying && (
+                  <button
+                    type="button"
+                    onClick={onDismissClarifying}
+                    aria-label="Skip question"
+                    className="rounded-full p-1 text-[#756F63] hover:text-[#111714]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="mt-2.5 space-y-1.5">
+                {clarifyingQuestion.options.slice(0, 4).map((opt, idx) => (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    onClick={() => {
+                      onDismissClarifying?.();
+                      void onAskText(opt.prompt);
+                    }}
+                    className="munim-press flex w-full items-center gap-2.5 rounded-2xl border border-[#111714]/[0.07] bg-white/70 px-3 py-2 text-left text-xs font-medium text-[#111714] hover:bg-[#E4F0E9]"
+                  >
+                    <span className="font-num flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#0F3321]/10 text-[11px] font-bold text-[#0F3321]">
+                      {idx + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                  </button>
+                ))}
+              </div>
+              {onDismissClarifying && (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={onDismissClarifying}
+                    className="text-[11px] font-semibold text-[#6B6559] hover:text-[#111714]"
+                  >
+                    Skip
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {dictationErr && (
+            <div className="rounded-full bg-[#B3261E]/90 px-3 py-1 text-center text-[11px] font-medium text-white">
+              {dictationErr}
+            </div>
+          )}
+
+          {/* Heavier Frosted Typing Bar OR VoicePill Dictation Mode */}
+          <div className="munim-glass-heavy relative flex min-h-[56px] items-center gap-1.5 rounded-[32px] px-2 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)]">
             <input
               ref={cameraInputRef}
               type="file"
@@ -542,168 +667,190 @@ export function AgentView({
               }}
             />
 
-            <button
-              type="button"
-              onClick={() => setAttachMenuOpen((v) => !v)}
-              aria-label="Attach bill or run sample"
-              className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]"
-            >
-              <Plus className="h-5 w-5" />
-            </button>
+            {dictating ? (
+              <VoicePill
+                onTranscribed={(text) => {
+                  setDictating(false);
+                  setDictationErr(null);
+                  setDraftInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+                }}
+                onCancel={() => setDictating(false)}
+                onError={(msg) => {
+                  setDictationErr(msg);
+                  window.setTimeout(() => setDictationErr(null), 3500);
+                }}
+              />
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAttachMenuOpen((v) => !v)}
+                  aria-label="Attach bill or run sample"
+                  className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]/70"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
 
-            {attachMenuOpen && (
-              <div className="munim-glass absolute bottom-16 left-0 z-40 w-64 rounded-2xl p-2 shadow-xl">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachMenuOpen(false);
-                    cameraInputRef.current?.click();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                >
-                  <Upload className="h-4 w-4 text-[#14532D]" />
-                  Snap bill photo (Camera)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAttachMenuOpen(false);
-                    fileInputRef.current?.click();
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                >
-                  <FileSearch className="h-4 w-4 text-[#14532D]" />
-                  Upload PDF / WhatsApp batch
-                </button>
-                {onOpenFolderScan && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      onOpenFolderScan();
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                  >
-                    <FolderOpen className="h-4 w-4 text-[#14532D]" />
-                    Scan Folder (Gap-Filler)
-                  </button>
-                )}
-                <div className="my-1 border-t border-[#EAE1D0]" />
-                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
-                  Quick demo samples
-                </div>
-                {samples.slice(0, 3).map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      void onRunSample(s.id);
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs text-[#252B26] hover:bg-[#EFE9DC]"
-                  >
-                    <span className="truncate">{s.label || s.title || s.id}</span>
-                    <span
-                      className={`ml-2 shrink-0 text-[10px] font-bold ${
-                        s.expectedVerdict === 'HIGH' ? 'text-[#C2352B]' : 'text-[#15803D]'
-                      }`}
+                {attachMenuOpen && (
+                  <div className="munim-glass-heavy munim-modal-pop absolute bottom-16 left-0 z-40 w-64 rounded-2xl p-2 shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachMenuOpen(false);
+                        cameraInputRef.current?.click();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
                     >
-                      {s.expectedVerdict}
+                      <Upload className="h-4 w-4 text-[#14532D]" />
+                      Snap bill photo (Camera)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachMenuOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
+                    >
+                      <FileSearch className="h-4 w-4 text-[#14532D]" />
+                      Upload PDF / WhatsApp batch
+                    </button>
+                    {onOpenFolderScan && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          onOpenFolderScan();
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
+                      >
+                        <FolderOpen className="h-4 w-4 text-[#14532D]" />
+                        Scan Folder (Gap-Filler)
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-[#EAE1D0]" />
+                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
+                      Quick demo samples
+                    </div>
+                    {samples.slice(0, 3).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => {
+                          setAttachMenuOpen(false);
+                          void onRunSample(s.id);
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs text-[#252B26] hover:bg-[#EFE9DC]"
+                      >
+                        <span className="truncate">{s.label || s.title || s.id}</span>
+                        <span
+                          className={`ml-2 shrink-0 text-[10px] font-bold ${
+                            s.expectedVerdict === 'HIGH' ? 'text-[#C2352B]' : 'text-[#15803D]'
+                          }`}
+                        >
+                          {s.expectedVerdict}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={draftInput}
+                  onChange={(e) => setDraftInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSubmit();
+                    }
+                  }}
+                  placeholder="Ask Munim in Hindi or English…"
+                  className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
+                />
+
+                {/* Detached-at-Rest Water-Droplet Morph Cluster:
+                    Mic -> Dictation VoicePill (`gemini-transcribe-1`)
+                    Voice Orb -> Full Live Voice Mode
+                    Typing merges Mic into Voice Orb and rotates to Send! */}
+                <div className="relative flex h-10 w-[96px] shrink-0 items-center justify-end">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-end"
+                    style={{ filter: hasDraft ? 'url(#munim-droplet-goo)' : 'none' }}
+                  >
+                    <span
+                      className="munim-droplet-move absolute right-[52px] h-9 w-9 rounded-full"
+                      style={{
+                        backgroundColor: isDark ? '#1e3c2d' : '#dde8e0',
+                        transform: hasDraft
+                          ? 'translate3d(52px, 0, 0) scale(0.55)'
+                          : 'translate3d(0, 0, 0) scale(1)',
+                      }}
+                    />
+                    <span
+                      className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
+                      style={{
+                        transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
+                      }}
+                    />
+                  </div>
+
+                  {/* Detached Mic Button -> VoicePill Dictation */}
+                  <button
+                    type="button"
+                    tabIndex={hasDraft ? -1 : 0}
+                    aria-hidden={hasDraft}
+                    onClick={() => setDictating(true)}
+                    title="Voice typing (dictate to chat)"
+                    aria-label="Dictate message"
+                    className="munim-droplet-move absolute right-[52px] z-10 flex h-9 w-9 items-center justify-center rounded-full text-[#0F3321]"
+                    style={{
+                      transform: hasDraft
+                        ? 'translate3d(44px, 0, 0) scale(0.45)'
+                        : 'translate3d(0, 0, 0) scale(1)',
+                      opacity: hasDraft ? 0 : 1,
+                      pointerEvents: hasDraft ? 'none' : 'auto',
+                    }}
+                  >
+                    <Mic className="h-[18px] w-[18px]" strokeWidth={2} />
+                  </button>
+
+                  {/* Live Voice Orb OR Send Button */}
+                  <button
+                    type="button"
+                    disabled={loading && hasDraft}
+                    onClick={() => (hasDraft ? void handleSubmit() : void onToggleLiveVoice())}
+                    aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
+                    title={hasDraft ? 'Send message' : 'Open Live Voice Mode'}
+                    className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
+                  >
+                    <span
+                      className="munim-droplet-icon absolute flex items-center justify-center"
+                      style={{
+                        opacity: hasDraft ? 0 : 1,
+                        transform: hasDraft
+                          ? 'rotate(90deg) scale(0.35)'
+                          : 'rotate(0deg) scale(1)',
+                      }}
+                    >
+                      <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
+                    </span>
+                    <span
+                      className="munim-droplet-icon absolute flex items-center justify-center"
+                      style={{
+                        opacity: hasDraft ? 1 : 0,
+                        transform: hasDraft
+                          ? 'rotate(0deg) scale(1)'
+                          : 'rotate(-90deg) scale(0.35)',
+                      }}
+                    >
+                      <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
                     </span>
                   </button>
-                ))}
-              </div>
+                </div>
+              </>
             )}
-
-            <input
-              type="text"
-              value={draftInput}
-              onChange={(e) => setDraftInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSubmit();
-                }
-              }}
-              placeholder="Ask Munim in Hindi or English…"
-              className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
-            />
-
-            {/* Water-Droplet Liquid Morph Control Cluster (Mic -> fuses into Voice -> rotates to Send) */}
-            <div className="relative flex h-10 w-[84px] shrink-0 items-center justify-end">
-              {/* Layer 1: Gooey merged droplet shapes ONLY (keeps icons razor-sharp) */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-end"
-                style={{ filter: 'url(#munim-droplet-goo)' }}
-              >
-                <span
-                  className="munim-droplet-move absolute right-[44px] h-9 w-9 rounded-full"
-                  style={{
-                    backgroundColor: theme === 'dark' ? '#1f4d34' : '#d6e3da',
-                    transform: hasDraft
-                      ? 'translate3d(44px, 0, 0) scale(0.58)'
-                      : 'translate3d(0, 0, 0) scale(1)',
-                  }}
-                />
-                <span
-                  className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
-                  style={{
-                    transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
-                  }}
-                />
-              </div>
-
-              {/* Layer 2: Unfiltered crisp clickable icons */}
-              <button
-                type="button"
-                tabIndex={hasDraft ? -1 : 0}
-                aria-hidden={hasDraft}
-                onClick={() => void onToggleLiveVoice()}
-                aria-label="Start microphone"
-                className="munim-droplet-move absolute right-[44px] z-10 flex h-9 w-9 items-center justify-center rounded-full text-[#0F3321]"
-                style={{
-                  transform: hasDraft
-                    ? 'translate3d(38px, 0, 0) scale(0.45)'
-                    : 'translate3d(0, 0, 0) scale(1)',
-                  opacity: hasDraft ? 0 : 1,
-                  pointerEvents: hasDraft ? 'none' : 'auto',
-                }}
-              >
-                <Mic className="h-[18px] w-[18px]" strokeWidth={2} />
-              </button>
-
-              <button
-                type="button"
-                disabled={loading && hasDraft}
-                onClick={() => (hasDraft ? void handleSubmit() : void onToggleLiveVoice())}
-                aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
-                className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
-              >
-                <span
-                  className="munim-droplet-icon absolute flex items-center justify-center"
-                  style={{
-                    opacity: hasDraft ? 0 : 1,
-                    transform: hasDraft
-                      ? 'rotate(90deg) scale(0.35)'
-                      : 'rotate(0deg) scale(1)',
-                  }}
-                >
-                  <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
-                </span>
-                <span
-                  className="munim-droplet-icon absolute flex items-center justify-center"
-                  style={{
-                    opacity: hasDraft ? 1 : 0,
-                    transform: hasDraft
-                      ? 'rotate(0deg) scale(1)'
-                      : 'rotate(-90deg) scale(0.35)',
-                  }}
-                >
-                  <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
-                </span>
-              </button>
-            </div>
           </div>
         </div>
       </div>

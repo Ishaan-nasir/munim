@@ -345,4 +345,107 @@ describe('Munim Overnight Scope — Gemini 4, Live Vision, Batch Scan & Gmail Ba
       await srv.close();
     }
   });
+
+  it('supports fuzzy/semantic universal search and delayed action queue with undo/dispatch', async () => {
+    const srv = await startTestServer();
+    try {
+      // Seed receivable & high-risk bill on demo-smb-01
+      const rec = await upsertWorkspaceReceivable('demo-smb-01', {
+        partyName: 'Sharma Hardware & Electricals',
+        partyGstin: '07AABCS9988K1Z2',
+        contactName: 'Ramesh Sharma',
+        email: 'sharma@example.com',
+        phone: '+91-9811000011',
+        invoiceNumber: 'SAL-FUZZ-01',
+        invoiceDate: '2026-11-10',
+        dueDate: '2026-12-01',
+        amountPaise: 6850000,
+        amountFormatted: '₹68,500',
+        status: 'OVERDUE',
+        daysOverdue: 17,
+      });
+
+      // Fuzzy typo query: "shrma" -> should match Sharma Hardware
+      const typoRes = await fetch(`${srv.baseUrl}/api/activity/search?q=shrma`, {
+        headers: { 'X-Munim-Client': 'web-v1', 'X-Demo-Workspace': 'demo-smb-01' },
+      });
+      expect(typoRes.status).toBe(200);
+      const typoJson = (await typoRes.json()) as {
+        receivables: Array<{ id: string; partyName: string }>;
+        bills: unknown[];
+        bankAlerts: unknown[];
+        reviewQueue: unknown[];
+      };
+      expect(typoJson.receivables.some((r) => r.id === rec.id)).toBe(true);
+      expect(Array.isArray(typoJson.bankAlerts)).toBe(true);
+      expect(Array.isArray(typoJson.reviewQueue)).toBe(true);
+
+      // Semantic synonym query: "fraud" -> should expand to high/mismatch/duplicate/invalid
+      const fraudRes = await fetch(`${srv.baseUrl}/api/activity/search?q=fraud`, {
+        headers: { 'X-Munim-Client': 'web-v1', 'X-Demo-Workspace': 'demo-smb-01' },
+      });
+      expect(fraudRes.status).toBe(200);
+      const fraudJson = (await fraudRes.json()) as {
+        bills: Array<{ tier: string }>;
+      };
+      expect(Array.isArray(fraudJson.bills)).toBe(true);
+
+      // Queue delayed action and UNDO before countdown ends -> CANCELLED
+      const qUndoRes = await fetch(`${srv.baseUrl}/api/advisor/actions/queue`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Munim-Client': 'web-v1',
+          'X-Demo-Workspace': 'demo-smb-01',
+        },
+        body: JSON.stringify({
+          kind: 'send_reminder',
+          targetId: rec.id,
+          delayMs: 4000,
+          payload: { channel: 'email', subject: 'Test Undo Reminder' },
+        }),
+      });
+      expect(qUndoRes.status).toBe(202);
+      const qUndoJson = (await qUndoRes.json()) as { actionId: string; status: string };
+      expect(qUndoJson.status).toBe('QUEUED');
+
+      const undoRes = await fetch(
+        `${srv.baseUrl}/api/advisor/actions/${qUndoJson.actionId}/undo`,
+        {
+          method: 'POST',
+          headers: { 'X-Munim-Client': 'web-v1', 'X-Demo-Workspace': 'demo-smb-01' },
+        },
+      );
+      expect(undoRes.status).toBe(200);
+      const undoJson = (await undoRes.json()) as { status: string };
+      expect(undoJson.status).toBe('CANCELLED');
+
+      // Queue delayed action with short delayMs and let it complete -> DISPATCHED
+      const qRunRes = await fetch(`${srv.baseUrl}/api/advisor/actions/queue`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Munim-Client': 'web-v1',
+          'X-Demo-Workspace': 'demo-smb-01',
+        },
+        body: JSON.stringify({
+          kind: 'send_reminder',
+          targetId: rec.id,
+          delayMs: 120,
+          payload: { channel: 'email', subject: 'Test Auto Dispatch' },
+        }),
+      });
+      expect(qRunRes.status).toBe(202);
+      const qRunJson = (await qRunRes.json()) as { actionId: string };
+      await new Promise((r) => setTimeout(r, 280));
+      const statusRes = await fetch(`${srv.baseUrl}/api/advisor/actions/${qRunJson.actionId}`, {
+        headers: { 'X-Munim-Client': 'web-v1', 'X-Demo-Workspace': 'demo-smb-01' },
+      });
+      expect(statusRes.status).toBe(200);
+      const statusJson = (await statusRes.json()) as { status: string };
+      expect(statusJson.status).toBe('DISPATCHED');
+    } finally {
+      await srv.close();
+    }
+  });
 });

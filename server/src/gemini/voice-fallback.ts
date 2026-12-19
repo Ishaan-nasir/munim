@@ -57,7 +57,7 @@ export interface VoiceFallbackTurnOutput {
 /**
  * Transcribes short push-to-talk audio clips using `gemini-transcribe-1` (`v1beta`).
  */
-async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promise<string> {
+export async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promise<string> {
   const models = getModels();
   const startedAt = Date.now();
   const aiBeta = getV1BetaClient();

@@ -98,33 +98,22 @@ export function AppSidebar({
 
   return (
     <aside className="flex h-full w-full flex-col bg-[#F1F0EB] text-[#111714]">
-      {/* Brand Header with Search & Mobile Close */}
+      {/* Brand Header with Mobile Close */}
       <div className="flex items-center justify-between px-4 pt-4 pb-3">
         <div className="flex items-center gap-2.5">
           <MunimMark size={28} />
           <span className="font-display text-[19px] font-extrabold tracking-tight text-[#0F3321]">Munim</span>
         </div>
-        <div className="flex items-center gap-1">
+        {onCloseMobile && (
           <button
             type="button"
-            onClick={onOpenSearch}
-            aria-label="Search workspace"
-            title="Search bills, GST, receivables & chats"
-            className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60"
+            onClick={onCloseMobile}
+            aria-label="Close sidebar"
+            className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60 lg:hidden"
           >
-            <Search className="h-4 w-4" />
+            <X className="h-4 w-4" />
           </button>
-          {onCloseMobile && (
-            <button
-              type="button"
-              onClick={onCloseMobile}
-              aria-label="Close sidebar"
-              className="rounded-lg p-1.5 text-[#5D574C] hover:bg-[#E5DEC9]/60 lg:hidden"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Primary Platform Sections */}
@@ -167,8 +156,26 @@ export function AppSidebar({
         })}
       </nav>
 
+      {/* Sleek Frosted Universal Search Trigger (Single Entry Point) */}
+      <div className="px-3 pt-2.5 pb-1">
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          aria-label="Universal Search"
+          className="munim-press flex w-full items-center justify-between gap-2 rounded-2xl border border-[#111714]/10 bg-white/75 px-3 py-2 text-left text-[12.5px] text-[#6B6559] shadow-[0_2px_10px_rgba(15,51,33,0.03)] transition-colors hover:bg-white"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[#15803D]" />
+            <span className="truncate font-medium">Search bills, alerts, dues…</span>
+          </span>
+          <kbd className="hidden shrink-0 rounded-md border border-[#111714]/10 bg-[#F2F1EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B6559] sm:inline-block">
+            ⌘K
+          </kbd>
+        </button>
+      </div>
+
       {/* Scrollable Persistent Advisor Conversations */}
-      <div className="munim-scroll mt-2 flex-1 overflow-y-auto px-3 pb-3">
+      <div className="munim-scroll mt-1.5 flex-1 overflow-y-auto px-3 pb-3">
         {starred.length > 0 && (
           <div className="mb-3">
             <div className="px-3 py-1 text-[11px] font-semibold tracking-wide text-[#756F63]">
@@ -176,13 +183,14 @@ export function AppSidebar({
             </div>
             <div className="space-y-0.5">
               {starred.map((chat) => (
-                <ChatRow
-                  key={chat.id}
-                  chat={chat}
-                  active={activeSection === 'agent' && activeChatId === chat.id}
-                  onSelect={() => onSelectChat(chat.id)}
-                  onToggleStar={() => onToggleStar(chat.id)}
-                />
+                <div key={chat.id} className="munim-star-slide">
+                  <ChatRow
+                    chat={chat}
+                    active={activeSection === 'agent' && activeChatId === chat.id}
+                    onSelect={() => onSelectChat(chat.id)}
+                    onToggleStar={() => onToggleStar(chat.id)}
+                  />
+                </div>
               ))}
             </div>
           </div>

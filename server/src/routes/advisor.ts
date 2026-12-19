@@ -7,6 +7,7 @@
  * - `GET /api/advisor/export/purchase-register.csv`: 1-tap CA Purchase Register CSV export.
  * - `POST /api/advisor/gst/itc-decision`, `POST /api/advisor/receivables/:id/*`, `/api/advisor/brain`.
  */
+import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -15,6 +16,7 @@ import {
   buildWorkspaceFinancialSummary,
   renderPurchaseRegisterCsv,
 } from '../advisor/ledger-advisor.js';
+import { updateBankAlertStatus } from '../integrations/gmail-store.js';
 import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS } from '../config/models.js';
 import {
@@ -88,6 +90,36 @@ const brainFactSchema = z.object({
   text: z.string().trim().min(3).max(400),
   category: z.enum(['rule', 'udyam', 'ca', 'vendor', 'general']).optional().default('rule'),
 });
+
+const queueActionSchema = z.object({
+  kind: z.enum(['send_reminder', 'confirm_bank_alert', 'mark_receivable_paid', 'approve_bill']),
+  targetId: z.string().trim().min(1).max(120),
+  delayMs: z.number().int().min(100).max(15000).optional().default(5000),
+  payload: z
+    .object({
+      channel: z.enum(['email', 'whatsapp', 'copy']).optional(),
+      subject: z.string().trim().max(300).optional(),
+      toEmail: z.string().trim().max(160).optional(),
+      body: z.string().trim().max(2000).optional(),
+      label: z.string().trim().max(160).optional(),
+    })
+    .optional(),
+});
+
+interface QueuedActionEntry {
+  actionId: string;
+  workspaceId: string;
+  kind: z.infer<typeof queueActionSchema>['kind'];
+  targetId: string;
+  status: 'QUEUED' | 'DISPATCHED' | 'CANCELLED' | 'FAILED';
+  createdAtIso: string;
+  executeAtIso: string;
+  dispatchedAtIso?: string;
+  error?: string;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+const queuedActionsMap = new Map<string, QueuedActionEntry>();
 
 /**
  * Loads all workspace persistence branches in parallel.
@@ -206,6 +238,225 @@ export function buildAdvisorRouter(): Router {
         error: { code: 'ADVISOR_ASK_FAILED', message: 'Could not query multi-document advisor.' },
       });
     }
+  });
+
+  router.post('/ask-stream', askLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const parsed = askRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_ADVISOR_QUERY',
+          message: 'Provide a `question` between 2 and 500 characters.',
+        },
+      });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      sendEvent('step', { label: 'Opening workspace ledger context', detail: 'Loading Firestore branches' });
+      const b = await loadWorkspaceBundle(workspaceId);
+      const activeChat = parsed.data.chatId
+        ? b.chats.find((c) => c.id === parsed.data.chatId)
+        : undefined;
+      const result = await askWorkspaceAdvisor({
+        question: parsed.data.question,
+        workspaceId,
+        invoices: b.invoices,
+        receivables: b.receivables,
+        filings: b.filings,
+        brainFacts: b.brainFacts,
+        itcDecisions: b.itcDecisions,
+        pastChats: b.chats,
+        conversationHistory: activeChat?.messages,
+        ...(parsed.data.activeInvoiceId ? { activeInvoiceId: parsed.data.activeInvoiceId } : {}),
+        onStep: (step) => sendEvent('step', step),
+      });
+      const savedChat = await appendChatExchange({
+        workspaceId,
+        ...(parsed.data.chatId ? { chatId: parsed.data.chatId } : {}),
+        userText: parsed.data.question,
+        assistantMessage: {
+          text: result.answer,
+          toolUsed: result.toolUsed,
+          modelUsed: result.modelUsed,
+          source: result.source,
+          citations: result.citations as unknown as Array<Record<string, unknown>>,
+          figures: result.figures,
+          askNext: result.askNext,
+          ...(result.reminderDraft
+            ? { reminderDraft: result.reminderDraft as unknown as Record<string, unknown> }
+            : {}),
+        },
+      });
+      sendEvent('done', {
+        ...result,
+        chatId: savedChat.id,
+        chatTitle: savedChat.title,
+        chatStarred: savedChat.starred,
+      });
+    } catch (err) {
+      logError('advisor.ask_stream_failed', err, { workspaceId });
+      sendEvent('error', { message: 'Could not complete advisor query right now.' });
+    } finally {
+      res.end();
+    }
+  });
+
+  router.post('/actions/queue', writeLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const actor = getActorContext(req);
+    const parsed = queueActionSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_ACTION_QUEUE',
+          message: parsed.error.issues[0]?.message || 'Invalid delayed action payload.',
+        },
+      });
+      return;
+    }
+
+    const actionId = `actq_${randomUUID().slice(0, 12)}`;
+    const delayMs = parsed.data.delayMs;
+    const nowMs = Date.now();
+    const entry: QueuedActionEntry = {
+      actionId,
+      workspaceId,
+      kind: parsed.data.kind,
+      targetId: parsed.data.targetId,
+      status: 'QUEUED',
+      createdAtIso: new Date(nowMs).toISOString(),
+      executeAtIso: new Date(nowMs + delayMs).toISOString(),
+    };
+
+    const runAction = async () => {
+      const current = queuedActionsMap.get(actionId);
+      if (!current || current.status !== 'QUEUED') return;
+      try {
+        if (parsed.data.kind === 'send_reminder') {
+          await recordReminderAction({
+            workspaceId,
+            receivableId: parsed.data.targetId,
+            channel: parsed.data.payload?.channel ?? 'email',
+            subject: parsed.data.payload?.subject ?? 'Payment Reminder',
+          });
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'REMINDER_DISPATCHED',
+            entityType: 'receivable',
+            entityId: parsed.data.targetId,
+            summary: `Dispatched ${parsed.data.payload?.channel ?? 'email'} reminder (${parsed.data.payload?.subject ?? parsed.data.targetId}) after 5s buffer`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
+        } else if (parsed.data.kind === 'mark_receivable_paid') {
+          await markReceivablePaid(workspaceId, parsed.data.targetId);
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'RECEIVABLE_MARKED_PAID',
+            entityType: 'receivable',
+            entityId: parsed.data.targetId,
+            summary: `Marked receivable ${parsed.data.payload?.label ?? parsed.data.targetId} paid`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
+        } else if (parsed.data.kind === 'confirm_bank_alert') {
+          await updateBankAlertStatus(workspaceId, parsed.data.targetId, 'CONFIRMED');
+          await recordWorkspaceActivity({
+            workspaceId,
+            action: 'BANK_ALERT_CONFIRMED',
+            entityType: 'ingest',
+            entityId: parsed.data.targetId,
+            summary: `Confirmed bank alert ${parsed.data.payload?.label ?? parsed.data.targetId}`,
+            actorName: actor.name,
+            actorRole: actor.role,
+          });
+        } else if (parsed.data.kind === 'approve_bill') {
+          await getStore().recordDecision({
+            workspaceId,
+            invoiceId: parsed.data.targetId,
+            decision: 'APPROVED',
+            actorLabel: actor.label,
+          });
+        }
+        current.status = 'DISPATCHED';
+        current.dispatchedAtIso = new Date().toISOString();
+      } catch (err) {
+        current.status = 'FAILED';
+        current.error = err instanceof Error ? err.message : 'Action execution failed';
+      } finally {
+        current.timer = undefined;
+      }
+    };
+
+    entry.timer = setTimeout(() => {
+      void runAction();
+    }, delayMs);
+    queuedActionsMap.set(actionId, entry);
+
+    logCall('POST /api/advisor/actions/queue', { workspaceId, actionId, kind: entry.kind, delayMs });
+    res.status(202).json({
+      ok: true,
+      actionId,
+      status: entry.status,
+      executeAtIso: entry.executeAtIso,
+      delayMs,
+    });
+  });
+
+  router.post('/actions/:actionId/undo', writeLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const actionId = String(req.params.actionId ?? '');
+    const entry = queuedActionsMap.get(actionId);
+    if (!entry || entry.workspaceId !== workspaceId) {
+      res.status(404).json({ error: { code: 'ACTION_NOT_FOUND', message: 'Queued action not found.' } });
+      return;
+    }
+    if (entry.status !== 'QUEUED') {
+      res.status(409).json({
+        error: {
+          code: 'ACTION_ALREADY_FINALIZED',
+          message: `Action already ${entry.status.toLowerCase()} and cannot be undone.`,
+        },
+        status: entry.status,
+      });
+      return;
+    }
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = undefined;
+    entry.status = 'CANCELLED';
+    logCall('POST /api/advisor/actions/:id/undo', { workspaceId, actionId });
+    res.json({ ok: true, actionId, status: entry.status });
+  });
+
+  router.get('/actions/:actionId', readLimiter, (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const actionId = String(req.params.actionId ?? '');
+    const entry = queuedActionsMap.get(actionId);
+    if (!entry || entry.workspaceId !== workspaceId) {
+      res.status(404).json({ error: { code: 'ACTION_NOT_FOUND', message: 'Action not found.' } });
+      return;
+    }
+    res.json({
+      actionId: entry.actionId,
+      kind: entry.kind,
+      status: entry.status,
+      executeAtIso: entry.executeAtIso,
+      ...(entry.dispatchedAtIso ? { dispatchedAtIso: entry.dispatchedAtIso } : {}),
+      ...(entry.error ? { error: entry.error } : {}),
+    });
   });
 
   router.get('/export/purchase-register.csv', readLimiter, async (req: Request, res: Response) => {
