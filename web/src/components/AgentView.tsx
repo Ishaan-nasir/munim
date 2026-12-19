@@ -13,6 +13,7 @@ import {
   ChevronDown,
   FileSearch,
   FileSpreadsheet,
+  FolderOpen,
   Menu,
   Mic,
   MicOff,
@@ -35,6 +36,7 @@ import type {
   WorkspaceAlertItem,
 } from '../lib/api';
 import { LiveVoiceStatus } from '../lib/live-voice';
+import { AcousticDotWave } from './AcousticDotWave';
 import { MunimMark } from './MunimMark';
 import { ReminderApprovalCard } from './ReminderApprovalCard';
 import { NotificationsBellPopover } from './SearchNotificationsBar';
@@ -60,6 +62,7 @@ interface AgentViewProps {
   onToggleLiveVoice: () => Promise<void>;
   onStopVoice: () => Promise<void>;
   onUploadFiles: (files: FileList) => Promise<void>;
+  onOpenFolderScan?: () => void;
   onRunSample: (sampleId: string) => Promise<void>;
   onNewChat: () => void;
   onOpenSidebarMobile: () => void;
@@ -107,6 +110,7 @@ export function AgentView({
   onToggleLiveVoice,
   onStopVoice,
   onUploadFiles,
+  onOpenFolderScan,
   onRunSample,
   onNewChat,
   onOpenSidebarMobile,
@@ -160,7 +164,7 @@ export function AgentView({
   const hasMessages = messages.length > 0 || Boolean(liveReminderDraft);
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-[#F5EFE6]">
+    <div className="relative flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
       {/* Minimal Claude/Gemini Top Header */}
       <header className="relative z-20 flex items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">
@@ -231,7 +235,7 @@ export function AgentView({
             onClick={() => onOpenSection('settings')}
             title="Business profile & settings"
             aria-label="Settings"
-            className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E4DBCA] bg-[#FBF8F3] text-[#161B17] hover:bg-[#ECE3D3] sm:flex"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#0F3321]/10 bg-white text-[#141A16] shadow-[0_2px_8px_rgba(15,51,33,0.04)] hover:bg-[#F3EEE4]"
           >
             <Settings className="h-4 w-4" />
           </button>
@@ -248,7 +252,7 @@ export function AgentView({
       </header>
 
       {/* Main Scrollable Stage */}
-      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-44">
+      <div className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-48">
         <div className="mx-auto flex min-h-full max-w-2xl flex-col">
           {inputMode === 'voice' || isVoiceLive ? (
             /* Uncluttered Live Voice Focus State */
@@ -517,53 +521,18 @@ export function AgentView({
         </div>
       </div>
 
-      {/* Bottom Sweeping Pulsating Dotted Halftone Floor + Floating Control Capsule */}
+      {/* Bottom 3D Perspective Acoustic Dot-Wave Canvas + Floating Control Capsule */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        {/* Arched Dotted Matrix Backdrop matching Reference Screenshot #3 in Forest Green */}
-        <div className="munim-dot-wave-wrap h-40 w-full">
-          <div
-            className={`munim-dot-wave h-full w-full ${isVoiceLive || loading ? 'is-live' : ''}`}
-          />
-        </div>
+        <AcousticDotWave
+          active={isVoiceLive || loading}
+          audioLevel={audioLevel}
+          className="h-48 sm:h-56"
+        />
 
-        {/* Interactive Controls Floating Above the Dotted Wave */}
-        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-4">
-          {/* Chat | Voice Mode Pill (exact Reference Screenshots 1 & 2) */}
-          <div className="mb-2.5 flex justify-center">
-            <div className="inline-flex rounded-full border border-[#DDD3C0] bg-[#FBF8F3]/95 p-0.5 text-xs shadow-xs backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  setInputMode('chat');
-                  if (isVoiceLive) void onStopVoice();
-                }}
-                className={`rounded-full px-4 py-1 font-medium transition-colors ${
-                  inputMode === 'chat' && !isVoiceLive
-                    ? 'bg-[#14532D] text-[#F5EFE6]'
-                    : 'text-[#5D574C] hover:text-[#161B17]'
-                }`}
-              >
-                Chat
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setInputMode('voice');
-                  if (!isVoiceLive) void onToggleLiveVoice();
-                }}
-                className={`rounded-full px-4 py-1 font-medium transition-colors ${
-                  inputMode === 'voice' || isVoiceLive
-                    ? 'bg-[#14532D] text-[#F5EFE6]'
-                    : 'text-[#5D574C] hover:text-[#161B17]'
-                }`}
-              >
-                Voice
-              </button>
-            </div>
-          </div>
-
-          {/* Floating Input Capsule (+ · Ask Munim... · Mic · Pulsing Voice Orb Button) */}
-          <div className="relative flex items-center gap-2 rounded-[28px] border border-[#D8CEBB] bg-[#FBF8F3]/95 px-2.5 py-2 shadow-md backdrop-blur-md">
+        {/* Interactive Controls Floating Above the 3D Acoustic Wave & Mobile Pill Dock */}
+        <div className="pointer-events-auto absolute inset-x-0 bottom-[86px] mx-auto max-w-2xl px-4 sm:px-6 lg:bottom-5">
+          {/* Floating Input Capsule (+ · Ask Munim... · Mic · Live Voice Orb) */}
+          <div className="relative flex items-center gap-2 rounded-[30px] border border-[#0F3321]/10 bg-white/95 px-2.5 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)] backdrop-blur-md">
             {/* Hidden Camera & File Inputs */}
             <input
               ref={cameraInputRef}
@@ -622,6 +591,19 @@ export function AgentView({
                   <FileCheck2Icon />
                   Upload PDF / WhatsApp batch
                 </button>
+                {onOpenFolderScan && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      onOpenFolderScan();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
+                  >
+                    <FolderOpen className="h-4 w-4 text-[#14532D]" />
+                    Scan Folder (Gap-Filler)
+                  </button>
+                )}
                 <div className="my-1 border-t border-[#EAE1D0]" />
                 <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
                   Quick demo samples

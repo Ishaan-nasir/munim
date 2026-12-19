@@ -24,6 +24,10 @@ import {
   listWorkspaceMembers,
   registerUserAndWorkspace,
 } from '../store/account-store.js';
+import {
+  listWorkspaceBankAlerts,
+  seedDemoBankAlertsFast,
+} from '../integrations/gmail-sync.js';
 import { getStore } from '../store/index.js';
 
 const registerSchema = z.object({
@@ -164,6 +168,10 @@ export function buildAuthRouter(): Router {
     try {
       const demoUser = await getOrCreateDemoSessionUser();
       await getStore().seedDemoBaseline(DEMO_WORKSPACE_DEFAULT, false);
+      const existingAlerts = await listWorkspaceBankAlerts(DEMO_WORKSPACE_DEFAULT);
+      if (existingAlerts.length === 0) {
+        await seedDemoBankAlertsFast(DEMO_WORKSPACE_DEFAULT);
+      }
       const [profile, members] = await Promise.all([
         getBusinessProfile(demoUser.workspaceId),
         listWorkspaceMembers(demoUser.workspaceId),

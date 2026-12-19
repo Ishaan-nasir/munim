@@ -1,13 +1,18 @@
 /**
  * Feature: Business Memory Rules & Supplier Watchlist Directory (`components/CompanyBrainVendorsView.tsx`)
  */
-import { AlertTriangle, Brain, Menu, MessageSquareText, Plus } from 'lucide-react';
+import { AlertTriangle, Brain, MessageSquareText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { addBrainFact, type WorkspaceSummary } from '../lib/api';
+import { PageTopBar } from './PageTopBar';
 
 interface CompanyBrainVendorsViewProps {
   summary: WorkspaceSummary | null;
   onOpenSidebarMobile: () => void;
+  onOpenSearch?: () => void;
+  onOpenQueue?: () => void;
+  onOpenSettings?: () => void;
+  reviewQueueCount?: number;
   onSummaryUpdated: (summary: WorkspaceSummary) => void;
   onAskMunim: (question: string) => void;
 }
@@ -15,6 +20,10 @@ interface CompanyBrainVendorsViewProps {
 export function CompanyBrainVendorsView({
   summary,
   onOpenSidebarMobile,
+  onOpenSearch,
+  onOpenQueue,
+  onOpenSettings,
+  reviewQueueCount = 0,
   onSummaryUpdated,
   onAskMunim,
 }: CompanyBrainVendorsViewProps) {
@@ -38,33 +47,28 @@ export function CompanyBrainVendorsView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+      <PageTopBar
+        title="Business Memory"
+        eyebrow="Rules & Supplier Watchlist"
+        onOpenSidebarMobile={onOpenSidebarMobile}
+        onOpenSearch={onOpenSearch}
+        onOpenQueue={onOpenQueue}
+        onOpenSettings={onOpenSettings}
+        reviewQueueCount={reviewQueueCount}
+        actions={
           <button
             type="button"
-            onClick={onOpenSidebarMobile}
-            aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
+            onClick={() => onAskMunim('What rules are in my Business Memory and which suppliers are flagged?')}
+            className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0F3321] px-3.5 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] sm:inline-flex"
           >
-            <Menu className="h-4 w-4" />
+            <MessageSquareText className="h-3.5 w-3.5 text-[#C8F05E]" />
+            <span>Recall</span>
           </button>
-          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">
-            Business Memory
-          </h1>
-        </div>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => onAskMunim('What rules are in my Business Memory and which suppliers are flagged?')}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F3321] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D]"
-        >
-          <MessageSquareText className="h-3.5 w-3.5" />
-          <span>Recall</span>
-        </button>
-      </header>
-
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
         <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Left: Persistent Business Rules */}
           <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5 lg:col-span-5">

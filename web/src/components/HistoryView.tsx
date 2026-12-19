@@ -1,12 +1,17 @@
 /**
  * Feature: Workspace Audit Trail & Action History (`components/HistoryView.tsx`)
  */
-import { History, Menu, UserCheck } from 'lucide-react';
+import { History, UserCheck } from 'lucide-react';
 import type { HistoryTimelineEntry } from '../lib/api';
+import { PageTopBar } from './PageTopBar';
 
 interface HistoryViewProps {
   entries: HistoryTimelineEntry[];
   onOpenSidebarMobile: () => void;
+  onOpenSearch?: () => void;
+  onOpenQueue?: () => void;
+  onOpenSettings?: () => void;
+  reviewQueueCount?: number;
 }
 
 function formatIndianTime(iso: string): string {
@@ -23,26 +28,27 @@ function formatIndianTime(iso: string): string {
   }
 }
 
-export function HistoryView({ entries, onOpenSidebarMobile }: HistoryViewProps) {
+export function HistoryView({
+  entries,
+  onOpenSidebarMobile,
+  onOpenSearch,
+  onOpenQueue,
+  onOpenSettings,
+  reviewQueueCount = 0,
+}: HistoryViewProps) {
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onOpenSidebarMobile}
-            aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">
-            History &amp; Audit Trail
-          </h1>
-        </div>
-      </header>
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+      <PageTopBar
+        title="History & Audit Trail"
+        eyebrow="Timestamped Decisions"
+        onOpenSidebarMobile={onOpenSidebarMobile}
+        onOpenSearch={onOpenSearch}
+        onOpenQueue={onOpenQueue}
+        onOpenSettings={onOpenSettings}
+        reviewQueueCount={reviewQueueCount}
+      />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-2.5">
           {entries.length === 0 ? (
             <div className="flex flex-col items-center rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] px-6 py-12 text-center">

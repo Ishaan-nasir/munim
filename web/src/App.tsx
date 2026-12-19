@@ -9,11 +9,11 @@
  */
 import {
   ArrowLeft,
-  ClipboardCheck,
   FileCheck2,
-  History,
   LayoutDashboard,
+  Menu,
   MessageSquareText,
+  ReceiptIndianRupee,
   RefreshCw,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -28,6 +28,7 @@ import { GeminiLiveOverlay } from './components/GeminiLiveOverlay';
 import { GstReportsView } from './components/GstReportsView';
 import { HistoryView } from './components/HistoryView';
 import { MunimMark } from './components/MunimMark';
+import { OnboardingWizard } from './components/OnboardingWizard';
 import { ReceivablesView } from './components/ReceivablesView';
 import { ReviewQueueView } from './components/ReviewQueueView';
 import { GlobalSearchModal } from './components/SearchNotificationsBar';
@@ -620,6 +621,20 @@ export function App() {
     return <AuthScreen onAuthenticated={handleAuthenticated} />;
   }
 
+  if (profile && profile.onboardingCompleted === false) {
+    return (
+      <OnboardingWizard
+        profile={profile}
+        userName={currentUser.name}
+        onCompleted={(nextProfile, nextSummary) => {
+          setProfile(nextProfile);
+          setSummary(nextSummary);
+          void refreshWorkspace();
+        }}
+      />
+    );
+  }
+
   const isMoneyTab =
     activeSection === 'dashboard' || activeSection === 'receivables' || activeSection === 'gst';
 
@@ -675,7 +690,7 @@ export function App() {
 
       {/* Main Workspace Stage */}
       <main
-        className={`relative z-40 flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#F5EFE6] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`relative z-40 flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           mobileDrawerOpen
             ? 'translate-x-[272px] scale-[0.94] rounded-[28px] border border-[#DFD5C2] shadow-2xl lg:translate-x-0 lg:scale-100 lg:rounded-none lg:border-0 lg:shadow-none'
             : ''
@@ -773,6 +788,7 @@ export function App() {
               onToggleLiveVoice={handleToggleLiveVoice}
               onStopVoice={handleStopVoice}
               onUploadFiles={handleUploadFiles}
+              onOpenFolderScan={() => setFolderModalOpen(true)}
               onRunSample={handleRunSample}
               onNewChat={handleNewChat}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
@@ -792,6 +808,8 @@ export function App() {
               queue={reviewQueue}
               onOpenItem={handleOpenQueueItem}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenSettings={() => navigateWithBack('settings')}
             />
           )}
 
@@ -802,6 +820,11 @@ export function App() {
               onSyncInbox={handleSyncInbox}
               syncingInbox={syncingInbox}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenQueue={() => navigateWithBack('queue')}
+              reviewQueueCount={reviewQueue?.totalCount ?? 0}
+              onOpenFolderScan={() => setFolderModalOpen(true)}
+              onStartLiveVoice={() => void handleToggleLiveVoice()}
               onAskMunim={handleAskFromAnyView}
               onOpenInvoice={handleOpenInvoice}
               onOpenSection={(sec) => navigateWithBack(sec)}
@@ -837,6 +860,10 @@ export function App() {
               summary={summary}
               bankAlerts={gmailStatus?.alerts ?? []}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenQueue={() => navigateWithBack('queue')}
+              onOpenSettings={() => navigateWithBack('settings')}
+              reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onAskMunim={handleAskFromAnyView}
               onSummaryUpdated={(s) => setSummary(s)}
               onWorkspaceRefresh={() => void refreshWorkspace()}
@@ -847,6 +874,10 @@ export function App() {
             <GstReportsView
               summary={summary}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenQueue={() => navigateWithBack('queue')}
+              onOpenSettings={() => navigateWithBack('settings')}
+              reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onAskMunim={handleAskFromAnyView}
               onSummaryUpdated={(s) => setSummary(s)}
             />
@@ -856,6 +887,10 @@ export function App() {
             <CompanyBrainVendorsView
               summary={summary}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenQueue={() => navigateWithBack('queue')}
+              onOpenSettings={() => navigateWithBack('settings')}
+              reviewQueueCount={reviewQueue?.totalCount ?? 0}
               onSummaryUpdated={(s) => setSummary(s)}
               onAskMunim={handleAskFromAnyView}
             />
@@ -865,6 +900,10 @@ export function App() {
             <HistoryView
               entries={historyEntries}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchOpen(true)}
+              onOpenQueue={() => navigateWithBack('queue')}
+              onOpenSettings={() => navigateWithBack('settings')}
+              reviewQueueCount={reviewQueue?.totalCount ?? 0}
             />
           )}
 
@@ -892,55 +931,64 @@ export function App() {
           )}
         </div>
 
-        {/* Mobile Bottom Tab Bar (<1024px) */}
+        {/* Mobile Floating Dark Forest Pill Dock (<1024px) — Ref 1 & Ref 3 synthesis */}
         <nav
-          aria-label="Mobile quick tabs"
-          className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-[#E2D9C7] bg-[#FBF8F3]/95 px-1 py-1.5 backdrop-blur-md lg:hidden"
+          aria-label="Mobile quick dock"
+          className="munim-dock-shadow fixed inset-x-3 bottom-3 z-30 mx-auto flex max-w-md items-center justify-between gap-1 rounded-full bg-[#0F3321] px-2 py-1.5 lg:hidden"
         >
-          {[
-            { id: 'agent' as const, label: 'Advisor', icon: MessageSquareText, badge: 0 },
-            {
-              id: 'queue' as const,
-              label: 'Queue',
-              icon: ClipboardCheck,
-              badge: reviewQueue?.totalCount ?? 0,
-            },
-            {
-              id: 'documents' as const,
-              label: 'Bills',
-              icon: FileCheck2,
-              badge: summary?.pendingCount ?? 0,
-            },
-            {
-              id: 'dashboard' as const,
-              label: 'Money',
-              icon: LayoutDashboard,
-              badge: 0,
-            },
-            { id: 'history' as const, label: 'History', icon: History, badge: 0 },
-          ].map((tab) => {
+          {(
+            [
+              { id: 'agent', label: 'Advisor', icon: MessageSquareText, badge: 0 },
+              { id: 'dashboard', label: 'Home', icon: LayoutDashboard, badge: 0 },
+              {
+                id: 'documents',
+                label: 'Bills',
+                icon: FileCheck2,
+                badge: summary?.pendingCount ?? 0,
+              },
+              {
+                id: 'receivables',
+                label: 'Dues',
+                icon: ReceiptIndianRupee,
+                badge: summary?.receivablesSummary.overdueCount ?? 0,
+              },
+            ] as const
+          ).map((tab) => {
             const Icon = tab.icon;
-            const active =
-              tab.id === 'dashboard' ? isMoneyTab : activeSection === tab.id;
+            const active = activeSection === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => navigateTopLevel(tab.id)}
-                className={`relative flex min-w-[58px] flex-col items-center gap-0.5 rounded-xl px-2 py-1 text-[11px] font-medium ${
-                  active ? 'text-[#14532D] font-semibold' : 'text-[#5D574C]'
+                aria-label={tab.label}
+                className={`relative flex items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-[#C8F05E] text-[#0F3321] shadow-xs'
+                    : 'text-[#CFE3D6] hover:bg-white/10'
                 }`}
               >
-                <Icon className="h-4.5 w-4.5" />
-                <span>{tab.label}</span>
-                {tab.badge > 0 && (
-                  <span className="absolute right-2 top-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#14532D] px-1 text-[9px] font-bold text-[#F5EFE6]">
+                <Icon className="h-4 w-4 shrink-0" />
+                {active && <span>{tab.label}</span>}
+                {!active && tab.badge > 0 && (
+                  <span className="font-mono-tabular absolute right-1 top-1 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[#C8F05E] px-0.5 text-[9px] font-bold text-[#0F3321]">
                     {tab.badge}
                   </span>
                 )}
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            aria-label="Open full navigation menu"
+            className="relative flex items-center justify-center rounded-full px-3 py-2 text-[#CFE3D6] transition-colors hover:bg-white/10"
+          >
+            <Menu className="h-4.5 w-4.5" />
+            {(reviewQueue?.totalCount ?? 0) > 0 && (
+              <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-[#F87171]" />
+            )}
+          </button>
         </nav>
 
         <GlobalSearchModal

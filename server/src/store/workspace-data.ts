@@ -9,7 +9,7 @@ import { Firestore } from '@google-cloud/firestore';
 import { randomUUID } from 'node:crypto';
 import { getEnv } from '../config/env.js';
 import { logCall, logWarn } from '../config/logger.js';
-import { TIMEOUTS_MS } from '../config/models.js';
+import { DEMO_WORKSPACE_DEFAULT, TIMEOUTS_MS } from '../config/models.js';
 import { withTimeout } from '../gemini/client.js';
 
 export type ReceivableStatus = 'OVERDUE' | 'UNPAID' | 'PAID';
@@ -361,6 +361,9 @@ function buildBaselineChats(workspaceId: string): ChatSessionRecord[] {
 }
 
 async function seedIfMissingOrReset(workspaceId: string, forceReset: boolean): Promise<void> {
+  if (!forceReset && workspaceId !== DEMO_WORKSPACE_DEFAULT) {
+    return;
+  }
   const fs = tryGetFirestore();
   if (!fs) {
     if (forceReset || !memReceivables.has(workspaceId)) {

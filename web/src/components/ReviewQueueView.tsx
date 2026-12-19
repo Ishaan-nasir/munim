@@ -9,45 +9,41 @@ import {
   FileCheck2,
   FileSpreadsheet,
   Landmark,
-  Menu,
   ReceiptIndianRupee,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { ReviewQueueItem, ReviewQueueResponse } from '../lib/api';
+import { PageTopBar } from './PageTopBar';
 
 interface ReviewQueueViewProps {
   queue: ReviewQueueResponse | null;
   onOpenItem: (item: ReviewQueueItem) => void;
   onOpenSidebarMobile: () => void;
+  onOpenSearch?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export function ReviewQueueView({
   queue,
   onOpenItem,
   onOpenSidebarMobile,
+  onOpenSearch,
+  onOpenSettings,
 }: ReviewQueueViewProps) {
   const [filter, setFilter] = useState<'all' | 'bill' | 'bank_alert' | 'receivable' | 'gst'>('all');
   const items = (queue?.items ?? []).filter((item) => filter === 'all' || item.kind === filter);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onOpenSidebarMobile}
-            aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">
-            Review Queue ({queue?.totalCount ?? 0})
-          </h1>
-        </div>
-      </header>
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+      <PageTopBar
+        title={`Review Queue (${queue?.totalCount ?? 0})`}
+        eyebrow="Action Required"
+        onOpenSidebarMobile={onOpenSidebarMobile}
+        onOpenSearch={onOpenSearch}
+        onOpenSettings={onOpenSettings}
+      />
 
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-4xl space-y-4">
           <div className="flex flex-wrap gap-2">
             {[

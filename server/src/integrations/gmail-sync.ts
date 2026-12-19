@@ -31,6 +31,7 @@ import { getStore } from '../store/index.js';
 import { listWorkspaceReceivables } from '../store/workspace-data.js';
 import {
   type AccountKind,
+  addWorkspaceBankAccount,
   type AlertSide,
   type BankAccountDigitConfig,
   type BankAlertRecord,
@@ -903,6 +904,53 @@ export async function processCustomTestInboxMessages(
     });
   }
   return { alerts, rejectedSecurityCount, bankAlertsParsed };
+}
+
+export async function seedDemoBankAlertsFast(workspaceId: string): Promise<BankAlertRecord[]> {
+  const existingAccounts = await listWorkspaceBankAccounts(workspaceId);
+  if (!existingAccounts.some((b) => b.last4 === '4821')) {
+    await addWorkspaceBankAccount({
+      workspaceId,
+      bankName: 'HDFC Bank',
+      accountKind: 'bank',
+      last4: '4821',
+      label: 'Primary Current A/c',
+    });
+  }
+  if (!existingAccounts.some((b) => b.last4 === '9104')) {
+    await addWorkspaceBankAccount({
+      workspaceId,
+      bankName: 'ICICI Bank',
+      accountKind: 'bank',
+      last4: '9104',
+      label: 'Collections A/c',
+    });
+  }
+  const nowIso = new Date().toISOString();
+  const sampleMsgs: RawInboxMessage[] = [
+    {
+      messageId: `demo_debit_${workspaceId}_4821`,
+      from: 'alerts@hdfcbank.net',
+      subject: 'HDFC Bank: Rs.49,560.00 debited from A/c **4821',
+      dateIso: nowIso,
+      authResultsHeader: 'mx.google.com; dkim=pass; spf=pass smtp.mailfrom=hdfcbank.net',
+      bodyText:
+        'Dear Customer, Rs. 49,560.00 has been debited from A/c **4821 towards SHREE BALAJI TRADERS via NEFT Ref UTR HDFC2635184401.',
+      attachments: [],
+    },
+    {
+      messageId: `demo_credit_${workspaceId}_9104`,
+      from: 'alerts@icicibank.com',
+      subject: 'ICICI Bank: Rs.68,500.00 credited to A/c **9104',
+      dateIso: nowIso,
+      authResultsHeader: 'mx.google.com; dkim=pass; spf=pass smtp.mailfrom=icicibank.com',
+      bodyText:
+        'Dear Customer, INR 68,500.00 has been credited to ICICI Bank A/c XX9104 from SHARMA HARDWARE & ELECTRICALS via NEFT UTR ICIC2635109822.',
+      attachments: [],
+    },
+  ];
+  const res = await processCustomTestInboxMessages(workspaceId, sampleMsgs, 'Demo Seed', 'owner');
+  return res.alerts;
 }
 
 export { listWorkspaceBankAlerts };

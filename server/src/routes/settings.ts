@@ -17,6 +17,11 @@ import {
   getWorkspaceId,
 } from '../middleware/security.js';
 import {
+  addWorkspaceBankAccount,
+  listWorkspaceBankAccounts,
+} from '../integrations/gmail-store.js';
+import { seedDemoBankAlertsFast } from '../integrations/gmail-sync.js';
+import {
   getBusinessProfile,
   inviteWorkspaceMember,
   listWorkspaceMembers,
@@ -24,6 +29,8 @@ import {
   removeWorkspaceMember,
   updateBusinessProfile,
 } from '../store/account-store.js';
+import { getStore } from '../store/index.js';
+import { resetWorkspaceBusinessData } from '../store/workspace-data.js';
 import { loadWorkspaceBundle } from './advisor.js';
 
 const updateProfileSchema = z.object({
@@ -46,6 +53,27 @@ const updateProfileSchema = z.object({
       overdueReceivables: z.boolean().optional(),
     })
     .optional(),
+  onboardingCompleted: z.boolean().optional(),
+});
+
+const onboardingSchema = z.object({
+  businessName: z.string().trim().min(2).max(100).optional(),
+  legalName: z.string().trim().min(2).max(140).optional(),
+  gstin: z.string().trim().max(15).optional(),
+  openingCashPaise: z.number().int().min(0).max(100_000_000_000).optional(),
+  filingFrequency: z.enum(['MONTHLY', 'QRMP']).optional(),
+  bankAccounts: z
+    .array(
+      z.object({
+        bankName: z.string().trim().min(1).max(60),
+        accountKind: z.enum(['bank', 'card']).default('bank'),
+        last4: z.string().trim().regex(/^\d{4}$/),
+        label: z.string().trim().max(60).optional(),
+      }),
+    )
+    .max(6)
+    .optional(),
+  seedSampleData: z.boolean().optional(),
 });
 
 const inviteMemberSchema = z.object({
@@ -185,6 +213,91 @@ export function buildSettingsRouter(): Router {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not update profile.';
       res.status(400).json({ error: { code: 'PROFILE_UPDATE_FAILED', message: msg } });
+    }
+  });
+
+  router.post('/onboarding', writeLimiter, async (req: Request, res: Response) => {
+    const workspaceId = getWorkspaceId(req);
+    const actor = getActorContext(req);
+    const parsed = onboardingSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_ONBOARDING',
+          message: parsed.error.issues[0]?.message || 'Check your business onboarding details.',
+        },
+      });
+      return;
+    }
+
+    logCall('POST /api/settings/onboarding', {
+      workspaceId,
+      seedSampleData: Boolean(parsed.data.seedSampleData),
+    });
+
+    try {
+      const { bankAccounts: inputBanks, seedSampleData, ...profileFields } = parsed.data;
+      const profile = await updateBusinessProfile(
+        workspaceId,
+        {
+          ...profileFields,
+          onboardingCompleted: true,
+        },
+        actor.label,
+      );
+
+      if (inputBanks?.length) {
+        for (const ba of inputBanks) {
+          await addWorkspaceBankAccount({
+            workspaceId,
+            bankName: ba.bankName,
+            accountKind: ba.accountKind,
+            last4: ba.last4,
+            label: ba.label,
+          });
+        }
+      }
+
+      if (seedSampleData) {
+        await getStore().seedDemoBaseline(workspaceId, true);
+        await resetWorkspaceBusinessData(workspaceId);
+        await seedDemoBankAlertsFast(workspaceId);
+      }
+
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'ONBOARDING_COMPLETED',
+        entityType: 'profile',
+        entityId: workspaceId,
+        summary: seedSampleData
+          ? `Completed onboarding with sample SMB ledger (${profile.businessName})`
+          : `Completed onboarding with clean workspace (${profile.businessName})`,
+        actorName: actor.name,
+        actorRole: actor.role,
+      });
+
+      const [bankAccounts, b] = await Promise.all([
+        listWorkspaceBankAccounts(workspaceId),
+        loadWorkspaceBundle(workspaceId),
+      ]);
+
+      res.json({
+        ok: true,
+        profile,
+        bankAccounts,
+        summary: buildWorkspaceFinancialSummary(
+          b.invoices,
+          b.receivables,
+          b.filings,
+          b.brainFacts,
+          b.itcDecisions,
+          b.chats,
+          profile.openingCashPaise,
+        ),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Onboarding failed.';
+      res.status(400).json({ error: { code: 'ONBOARDING_FAILED', message: msg } });
     }
   });
 

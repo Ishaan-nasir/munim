@@ -110,7 +110,7 @@ export function DocumentsReviewView({
   const riskPaise = activeInvoice?.exposure?.totalAtRiskPaise ?? 0;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
       <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
@@ -259,7 +259,7 @@ export function DocumentsReviewView({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-4 pb-24 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-4 pb-28 sm:px-6 lg:pb-8">
         <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Left: Bill Ledger List */}
           <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-3.5 lg:col-span-4">

@@ -12,7 +12,7 @@ import { Firestore } from '@google-cloud/firestore';
 import { formatPaiseINR } from '../checks/money.js';
 import { getEnv } from '../config/env.js';
 import { logCall, logWarn } from '../config/logger.js';
-import { TIMEOUTS_MS } from '../config/models.js';
+import { DEMO_WORKSPACE_DEFAULT, TIMEOUTS_MS } from '../config/models.js';
 import { withTimeout } from '../gemini/client.js';
 import type { InvoiceRecord } from '../schemas/invoice.js';
 import type { ReceivableRecord } from '../store/workspace-data.js';
@@ -168,10 +168,15 @@ function defaultBankAccounts(workspaceId: string): BankAccountDigitConfig[] {
 }
 
 export async function listWorkspaceBankAccounts(workspaceId: string): Promise<BankAccountDigitConfig[]> {
+  const isDemoWorkspace = workspaceId === DEMO_WORKSPACE_DEFAULT;
   const fs = tryGetFirestore();
   if (!fs) {
     if (!memBankAccounts.has(workspaceId)) {
-      memBankAccounts.set(workspaceId, defaultBankAccounts(workspaceId));
+      if (isDemoWorkspace) {
+        memBankAccounts.set(workspaceId, defaultBankAccounts(workspaceId));
+      } else {
+        memBankAccounts.set(workspaceId, []);
+      }
     }
     return [...(memBankAccounts.get(workspaceId) ?? [])];
   }
@@ -179,6 +184,9 @@ export async function listWorkspaceBankAccounts(workspaceId: string): Promise<Ba
     const col = fs.collection('workspaces').doc(workspaceId).collection('bank_accounts');
     const snap = await withTimeout(col.get(), TIMEOUTS_MS.firestoreOp, 'fs.bank_accounts.list');
     if (snap.empty) {
+      if (!isDemoWorkspace) {
+        return [];
+      }
       const defaults = defaultBankAccounts(workspaceId);
       await Promise.all(defaults.map((d) => col.doc(d.id).set(d)));
       return defaults;
@@ -189,7 +197,7 @@ export async function listWorkspaceBankAccounts(workspaceId: string): Promise<Ba
       workspaceId,
       error: err instanceof Error ? err.message : String(err),
     });
-    return defaultBankAccounts(workspaceId);
+    return isDemoWorkspace ? defaultBankAccounts(workspaceId) : [];
   }
 }
 

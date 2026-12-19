@@ -90,6 +90,12 @@ describe('Munim Overnight Scope — Gemini 4, Live Vision, Batch Scan & Gmail Ba
       accountKind: 'bank',
       last4: '4821',
     });
+    await addWorkspaceBankAccount({
+      workspaceId: wsId,
+      bankName: 'ICICI Bank',
+      accountKind: 'bank',
+      last4: '9104',
+    });
     const accounts = await listWorkspaceBankAccounts(wsId);
 
     const parsed = parseBankAlertDeterministically(
@@ -273,6 +279,68 @@ describe('Munim Overnight Scope — Gemini 4, Live Vision, Batch Scan & Gmail Ba
       expect(scanJson.totalScanned).toBe(2);
       expect(scanJson.importedCount).toBe(1);
       expect(scanJson.ignoredNonFinancialCount).toBe(1);
+    } finally {
+      await srv.close();
+    }
+  });
+
+  it('isolates newly registered workspaces from demo data and completes 3-step onboarding', async () => {
+    const srv = await startTestServer();
+    try {
+      const uniqueEmail = `judge_${Date.now()}@example.com`;
+      const regRes = await fetch(`${srv.baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Munim-Client': 'web-v1' },
+        body: JSON.stringify({
+          name: 'Judge Tester',
+          email: uniqueEmail,
+          password: 'SafePassword123!',
+          businessName: 'Verma Test Co',
+        }),
+      });
+      expect(regRes.status).toBe(201);
+      const cookie = regRes.headers.get('set-cookie')?.split(';')[0] ?? '';
+      const regJson = (await regRes.json()) as {
+        workspaceId: string;
+        profile: { onboardingCompleted?: boolean; openingCashPaise: number };
+      };
+      expect(regJson.profile.onboardingCompleted).toBe(false);
+      expect(regJson.profile.openingCashPaise).toBe(0);
+
+      // Fresh workspace must have ZERO leaked demo bank accounts or receivables
+      const freshBanks = await listWorkspaceBankAccounts(regJson.workspaceId);
+      expect(freshBanks).toHaveLength(0);
+      const freshRecs = await listWorkspaceReceivables(regJson.workspaceId);
+      expect(freshRecs).toHaveLength(0);
+
+      // Complete onboarding with clean ledger (seedSampleData: false)
+      const onbRes = await fetch(`${srv.baseUrl}/api/settings/onboarding`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Munim-Client': 'web-v1',
+          Cookie: cookie,
+        },
+        body: JSON.stringify({
+          businessName: 'Verma Test Co',
+          openingCashPaise: 25000000,
+          filingFrequency: 'QRMP',
+          bankAccounts: [{ bankName: 'SBI', accountKind: 'bank', last4: '5511' }],
+          seedSampleData: false,
+        }),
+      });
+      expect(onbRes.status).toBe(200);
+      const onbJson = (await onbRes.json()) as {
+        ok: boolean;
+        profile: { onboardingCompleted: boolean; openingCashPaise: number; filingFrequency: string };
+        bankAccounts: Array<{ last4: string }>;
+      };
+      expect(onbJson.ok).toBe(true);
+      expect(onbJson.profile.onboardingCompleted).toBe(true);
+      expect(onbJson.profile.openingCashPaise).toBe(25000000);
+      expect(onbJson.profile.filingFrequency).toBe('QRMP');
+      expect(onbJson.bankAccounts.some((b) => b.last4 === '5511')).toBe(true);
+      expect(await listWorkspaceReceivables(regJson.workspaceId)).toHaveLength(0);
     } finally {
       await srv.close();
     }

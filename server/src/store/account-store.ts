@@ -55,6 +55,7 @@ export interface BusinessProfile {
   defaultVoiceId: string;
   caEmail: string;
   alertPreferences: AlertPreferences;
+  onboardingCompleted?: boolean;
   updatedAt: string;
   updatedBy: string;
 }
@@ -150,6 +151,7 @@ function buildDefaultProfile(workspaceId: string): BusinessProfile {
       gstDueReminders: true,
       overdueReceivables: true,
     },
+    onboardingCompleted: true,
     updatedAt: '2026-12-14T09:00:00.000Z',
     updatedBy: 'Kamal Sharma (owner)',
   };
@@ -272,6 +274,9 @@ export async function updateBusinessProfile(
     ...(patch.caEmail !== undefined ? { caEmail: patch.caEmail.trim().toLowerCase() } : {}),
     ...(patch.alertPreferences !== undefined
       ? { alertPreferences: { ...current.alertPreferences, ...patch.alertPreferences } }
+      : {}),
+    ...(patch.onboardingCompleted !== undefined
+      ? { onboardingCompleted: patch.onboardingCompleted }
       : {}),
     updatedAt: new Date().toISOString(),
     updatedBy: actorLabel,
@@ -454,7 +459,10 @@ export async function registerUserAndWorkspace(input: {
     gstin: checkedGstin.gstin,
     pan: checkedGstin.pan ?? '',
     homeStateCode: checkedGstin.stateCode ?? '07',
-    openingCashPaise: DEFAULT_OPENING_CASH_PAISE,
+    msmeUdyamNumber: '',
+    caEmail: '',
+    openingCashPaise: 0,
+    onboardingCompleted: false,
     updatedAt: now,
     updatedBy: `${userRec.name} (owner)`,
   };

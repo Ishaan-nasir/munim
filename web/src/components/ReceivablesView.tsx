@@ -4,7 +4,7 @@
  * - Surfaces verified incoming bank credit alerts matching saved last-4 digits for 1-tap owner confirmation.
  * - Tracks overdue dues, MSMED Act s.16 interest, trapped output GST, and 1-tap payment reminders.
  */
-import { CheckCircle2, Mail, Menu, MessageSquareText, ShieldCheck, X } from 'lucide-react';
+import { CheckCircle2, Mail, MessageSquareText, ShieldCheck, X } from 'lucide-react';
 import { useState } from 'react';
 import {
   type BankAlertRecord,
@@ -15,12 +15,17 @@ import {
   type PaymentReminderDraft,
   type WorkspaceSummary,
 } from '../lib/api';
+import { PageTopBar } from './PageTopBar';
 import { ReminderApprovalCard } from './ReminderApprovalCard';
 
 interface ReceivablesViewProps {
   summary: WorkspaceSummary | null;
   bankAlerts?: BankAlertRecord[];
   onOpenSidebarMobile: () => void;
+  onOpenSearch?: () => void;
+  onOpenQueue?: () => void;
+  onOpenSettings?: () => void;
+  reviewQueueCount?: number;
   onAskMunim: (question: string) => void;
   onSummaryUpdated: (summary: WorkspaceSummary) => void;
   onWorkspaceRefresh: () => void;
@@ -30,6 +35,10 @@ export function ReceivablesView({
   summary,
   bankAlerts = [],
   onOpenSidebarMobile,
+  onOpenSearch,
+  onOpenQueue,
+  onOpenSettings,
+  reviewQueueCount = 0,
   onAskMunim,
   onSummaryUpdated,
   onWorkspaceRefresh,
@@ -93,31 +102,28 @@ export function ReceivablesView({
   };
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#F4EFE6]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex h-full flex-col overflow-hidden bg-[#F6F2EA]">
+      <PageTopBar
+        title="Receivables"
+        eyebrow="Collections & Bank Credit Matches"
+        onOpenSidebarMobile={onOpenSidebarMobile}
+        onOpenSearch={onOpenSearch}
+        onOpenQueue={onOpenQueue}
+        onOpenSettings={onOpenSettings}
+        reviewQueueCount={reviewQueueCount}
+        actions={
           <button
             type="button"
-            onClick={onOpenSidebarMobile}
-            aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
+            onClick={() => onAskMunim("Who hasn't paid their bills yet and what MSME interest applies?")}
+            className="hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#0F3321] px-3.5 py-2 text-xs font-semibold text-[#F5EFE6] transition-colors hover:bg-[#14532D] sm:inline-flex"
           >
-            <Menu className="h-4 w-4" />
+            <MessageSquareText className="h-3.5 w-3.5 text-[#C8F05E]" />
+            <span>Follow up</span>
           </button>
-          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">Receivables</h1>
-        </div>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => onAskMunim("Who hasn't paid their bills yet and what MSME interest applies?")}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0F3321] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] transition-colors hover:bg-[#14532D]"
-        >
-          <MessageSquareText className="h-3.5 w-3.5" />
-          <span>Follow up</span>
-        </button>
-      </header>
-
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
+      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-28 sm:px-6 lg:pb-8">
         <div className="mx-auto max-w-5xl space-y-5">
           {/* Verified Bank Credit Match Banner (Clyve v3 alert-match) */}
           {pendingCreditMatches.map((al) => (

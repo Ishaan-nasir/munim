@@ -455,6 +455,7 @@ export interface BusinessProfile {
     gstDueReminders: boolean;
     overdueReceivables: boolean;
   };
+  onboardingCompleted?: boolean;
   updatedAt: string;
   updatedBy: string;
 }
@@ -1185,6 +1186,35 @@ export async function scanBatchFolder(files: File[]): Promise<BatchScanResponse>
     method: 'POST',
     headers: baseHeaders(false),
     body: form,
+  });
+  return parseJsonOrThrow(res);
+}
+
+export interface OnboardingPayload {
+  businessName?: string;
+  legalName?: string;
+  gstin?: string;
+  openingCashPaise?: number;
+  filingFrequency?: 'MONTHLY' | 'QRMP';
+  bankAccounts?: Array<{
+    bankName: string;
+    accountKind: 'bank' | 'card';
+    last4: string;
+    label?: string;
+  }>;
+  seedSampleData?: boolean;
+}
+
+export async function completeOnboarding(payload: OnboardingPayload): Promise<{
+  ok: boolean;
+  profile: BusinessProfile;
+  bankAccounts: BankAccountDigitConfig[];
+  summary: WorkspaceSummary;
+}> {
+  const res = await apiFetch('/api/settings/onboarding', {
+    method: 'POST',
+    headers: baseHeaders(true),
+    body: JSON.stringify(payload),
   });
   return parseJsonOrThrow(res);
 }
