@@ -167,7 +167,7 @@ async function evaluateOnePdf(
     priorApprovedPaise: [],
   });
   const [dup, prior] = await Promise.all([
-    store.findDuplicate('eval-ws', pre.duplicateKey),
+    store.findDuplicate('eval-ws', pre.duplicateKey, pre.fallbackDuplicateKey),
     store.listSupplierApprovedTotals(
       'eval-ws',
       ext.extracted.supplierGstin ?? '',

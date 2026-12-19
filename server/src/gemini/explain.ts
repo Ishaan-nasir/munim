@@ -65,11 +65,10 @@ export async function generateGroundedExplanation(
   verdict: RiskVerdict,
 ): Promise<ExplanationPayload> {
   const models = getModels();
-  const model = models.fast;
   logCall('generateGroundedExplanation', {
     invoiceNumber: extracted.invoiceNumber,
     tier: verdict.tier,
-    model,
+    model: models.fast,
   });
 
   const allowedCorpus = [
@@ -84,16 +83,6 @@ export async function generateGroundedExplanation(
     extracted.gstRatePct ?? '',
     ...checks.map((c) => c.detail),
   ];
-
-  if (isCircuitOpen(model)) {
-    return renderDeterministicExplanation(
-      extracted,
-      docFamily,
-      grandTotalFormatted,
-      checks,
-      verdict,
-    );
-  }
 
   const verifiedFactsPayload = JSON.stringify({
     supplierName: extracted.supplierName,
@@ -111,80 +100,85 @@ export async function generateGroundedExplanation(
   });
 
   const ai = getV1Client();
-  let extraCorrection = '';
+  const candidateModels = [models.fast, models.secondaryFallback];
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    const startedAt = Date.now();
-    const prompt = `Verified backend check results:\n${verifiedFactsPayload}${extraCorrection}`;
-    try {
-      const interaction = await withTimeout(
-        ai.interactions.create({
-          model,
-          system_instruction: EXPLAIN_SYSTEM_INSTRUCTION,
-          input: prompt,
-          generation_config: {
-            thinking_level: THINKING_LEVELS.explain,
-            temperature: 0.2,
-            max_output_tokens: 1500,
-          },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: EXPLAIN_JSON_SCHEMA as unknown as Record<string, unknown>,
-          },
-          store: false,
-        }),
-        TIMEOUTS_MS.explain,
-        'explain.create',
-      );
+  for (const model of candidateModels) {
+    if (isCircuitOpen(model)) continue;
 
-      const rawText = interaction.output_text?.trim() ?? '';
-      const parsed = bilingualSchema.parse(JSON.parse(rawText));
+    let extraCorrection = '';
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const startedAt = Date.now();
+      const prompt = `Verified backend check results:\n${verifiedFactsPayload}${extraCorrection}`;
+      try {
+        const interaction = await withTimeout(
+          ai.interactions.create({
+            model,
+            system_instruction: EXPLAIN_SYSTEM_INSTRUCTION,
+            input: prompt,
+            generation_config: {
+              thinking_level: THINKING_LEVELS.explain,
+              temperature: 0.2,
+              max_output_tokens: 1500,
+            },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: EXPLAIN_JSON_SCHEMA as unknown as Record<string, unknown>,
+            },
+            store: false,
+          }),
+          TIMEOUTS_MS.explain,
+          'explain.create',
+        );
 
-      const hiGuard = verifyExplanationNumerals(parsed.hi, allowedCorpus);
-      const enGuard = verifyExplanationNumerals(parsed.en, allowedCorpus);
+        const rawText = interaction.output_text?.trim() ?? '';
+        const parsed = bilingualSchema.parse(JSON.parse(rawText));
 
-      if (hiGuard.ok && enGuard.ok) {
-        recordModelSuccess(model);
+        const hiGuard = verifyExplanationNumerals(parsed.hi, allowedCorpus);
+        const enGuard = verifyExplanationNumerals(parsed.en, allowedCorpus);
+
+        if (hiGuard.ok && enGuard.ok) {
+          recordModelSuccess(model);
+          logGenAI({
+            operation: 'explain',
+            model,
+            apiVersion: 'v1',
+            prompt: `attempt=${attempt}`,
+            output: parsed,
+            durationMs: Date.now() - startedAt,
+            status: 'ok',
+          });
+          return {
+            hi: parsed.hi,
+            en: parsed.en,
+            source: 'llm_verified',
+            numeralGuardOk: true,
+          };
+        }
+
+        const offenders = [...hiGuard.offendingTokens, ...enGuard.offendingTokens];
         logGenAI({
           operation: 'explain',
           model,
           apiVersion: 'v1',
-          prompt: `attempt=${attempt}`,
-          output: parsed,
+          output: { offenders },
           durationMs: Date.now() - startedAt,
-          status: 'ok',
+          status: 'fallback',
+          errorMessage: `NumeralGuard rejected unverified tokens: ${offenders.join(', ')}`,
         });
-        return {
-          hi: parsed.hi,
-          en: parsed.en,
-          source: 'llm_verified',
-          numeralGuardOk: true,
-        };
+        extraCorrection = `\nCORRECTION: Remove unverified numbers [${offenders.join(', ')}] and ONLY cite numbers present in the JSON above.`;
+      } catch (err) {
+        recordModelFailure(model);
+        logGenAI({
+          operation: 'explain',
+          model,
+          apiVersion: 'v1',
+          durationMs: Date.now() - startedAt,
+          status: 'fallback',
+          errorMessage: err instanceof Error ? err.message : String(err),
+        });
+        break;
       }
-
-      const offenders = [...hiGuard.offendingTokens, ...enGuard.offendingTokens];
-      logGenAI({
-        operation: 'explain',
-        model,
-        apiVersion: 'v1',
-        output: { offenders },
-        durationMs: Date.now() - startedAt,
-        status: 'fallback',
-        errorMessage: `NumeralGuard rejected unverified tokens: ${offenders.join(', ')}`,
-      });
-      extraCorrection = `\nCORRECTION: Remove unverified numbers [${offenders.join(', ')}] and ONLY cite numbers present in the JSON above.`;
-    } catch (err) {
-      recordModelFailure(model);
-      logGenAI({
-        operation: 'explain',
-        model,
-        apiVersion: 'v1',
-        durationMs: Date.now() - startedAt,
-        status: 'fallback',
-        errorMessage: err instanceof Error ? err.message : String(err),
-      });
-      break;
     }
   }
 

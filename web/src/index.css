@@ -1,26 +1,615 @@
 /**
- * Feature: Munim Archival Ledger Stylesheet (`web/src/index.css`)
+ * Feature: Munim Flagship Typography, Calm Luxury Dark Mode & Heavy Frosted Glass (`web/src/index.css`)
  * Use Cases:
- * - Defines warm paper surfaces, crisp ledger hairlines, and tabular numeral typography
- *   aligned with `design-taste-frontend` (no neon, no gradients, no generic card clutter).
+ * - Clean geometric sans (`Manrope` display/numerals + `Inter` UI copy) + quiet `Fraunces` italic accents.
+ * - Calm Luxury Dark Mode (Obsidian + Pearl White `#F2F4F3` + Muted Sage-Emerald `#6EE7B7` +
+ *   Champagne Brass `#D6B97B`) — zero harsh neon colour mush.
+ * - Heavier `.munim-glass-heavy` for typing bar, search sheet & popovers so content underneath blurs cleanly.
+ * - Smooth micro-animations: accordion expand (`0fr -> 1fr`), starred-chat slide, modal pop,
+ *   water-droplet spring curves, and directional page transitions.
  */
 @import "tailwindcss";
 
+:root {
+  color-scheme: light;
+  --munim-bg: #f6f5f1;
+  --munim-rail: #f0efe9;
+  --munim-ink: #111714;
+  --munim-muted: #666c68;
+  --munim-border: rgba(17, 23, 20, 0.07);
+  --munim-glass-bg: rgba(255, 255, 255, 0.78);
+  --munim-glass-border: rgba(17, 23, 20, 0.065);
+  --munim-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 10px 28px rgba(15, 51, 33, 0.045);
+  --munim-heavy-bg: rgba(252, 251, 248, 0.92);
+  --munim-heavy-border: rgba(17, 23, 20, 0.09);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --munim-bg: #090c0a;
+  --munim-rail: #0d1210;
+  --munim-ink: #f2f4f3;
+  --munim-muted: #9aa39d;
+  --munim-border: rgba(255, 255, 255, 0.095);
+  --munim-glass-bg: rgba(20, 24, 22, 0.72);
+  --munim-glass-border: rgba(255, 255, 255, 0.11);
+  --munim-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 16px 38px rgba(0, 0, 0, 0.5);
+  --munim-heavy-bg: rgba(19, 23, 21, 0.91);
+  --munim-heavy-border: rgba(255, 255, 255, 0.14);
+}
+
 @layer base {
+  html,
   body {
-    font-family: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    background-color: #fafaf7;
-    color: #141413;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
+    background-color: var(--munim-bg);
+    color: var(--munim-ink);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 260ms ease, color 260ms ease;
   }
 
   code,
   pre,
-  .font-mono-tabular {
+  .font-code-id {
     font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
+
+  :focus-visible {
+    outline: 2px solid #6ee7b7;
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
+  letter-spacing: -0.032em;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+}
+
+.font-greeting {
+  font-family: 'Fraunces', Georgia, serif;
+  letter-spacing: -0.02em;
+}
+
+.font-num,
+.font-mono-tabular {
+  font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Standard Frosted Glass Surface */
+.munim-glass {
+  background: var(--munim-glass-bg);
+  backdrop-filter: blur(22px) saturate(155%);
+  -webkit-backdrop-filter: blur(22px) saturate(155%);
+  border: 1px solid var(--munim-glass-border);
+  box-shadow: var(--munim-glass-shadow);
+}
+
+/* Heavy Smoky Frosted Glass (typing bar, alerts popover, search sheet, modals) */
+.munim-glass-heavy {
+  background: var(--munim-heavy-bg);
+  backdrop-filter: blur(32px) saturate(165%);
+  -webkit-backdrop-filter: blur(32px) saturate(165%);
+  border: 1px solid var(--munim-heavy-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 18px 46px rgba(0, 0, 0, 0.24);
+}
+
+.munim-card {
+  background: var(--munim-glass-bg);
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  border: 1px solid var(--munim-glass-border);
+  border-radius: 26px;
+  box-shadow: var(--munim-glass-shadow);
+}
+
+.munim-hero-forest {
+  background:
+    radial-gradient(circle at 92% 8%, rgba(200, 240, 94, 0.16), transparent 44%),
+    radial-gradient(circle at 6% 96%, rgba(45, 168, 92, 0.2), transparent 46%),
+    linear-gradient(155deg, #0b2d1d 0%, #12482c 52%, #175736 100%);
+  box-shadow:
+    0 20px 44px rgba(11, 45, 29, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+[data-theme='dark'] .munim-hero-forest {
+  background:
+    radial-gradient(circle at 92% 10%, rgba(110, 231, 183, 0.13), transparent 46%),
+    radial-gradient(circle at 8% 92%, rgba(22, 101, 52, 0.22), transparent 48%),
+    linear-gradient(155deg, #102018 0%, #132c20 58%, #0f2419 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 22px 48px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.munim-analytics-dark {
+  background:
+    radial-gradient(circle at 82% 16%, rgba(200, 240, 94, 0.1), transparent 46%),
+    linear-gradient(160deg, #0f3a25 0%, #154e32 58%, #0d3220 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+
+.munim-bank-card-primary {
+  background:
+    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.14), transparent 48%),
+    linear-gradient(135deg, #0d2e1e 0%, #164b31 62%, #1b5c3c 100%);
+  box-shadow:
+    0 14px 30px rgba(12, 51, 32, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.munim-bank-card-secondary {
+  background:
+    radial-gradient(circle at 88% 15%, rgba(255, 248, 220, 0.3), transparent 50%),
+    linear-gradient(135deg, #c1a05a 0%, #d6b97b 52%, #ab8844 100%);
+  box-shadow:
+    0 10px 24px rgba(146, 108, 36, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+}
+
+/* =====================================================================
+ * CALM LUXURY DARK MODE — Pearl White + Muted Sage + Champagne Brass
+ * Zero blanket neon-lime text override!
+ * ===================================================================== */
+[data-theme='dark'] .bg-\[\#F6F5F1\],
+[data-theme='dark'] .bg-\[\#F6F2EA\],
+[data-theme='dark'] .bg-\[\#F5EFE6\],
+[data-theme='dark'] .bg-\[\#F4EFE6\] {
+  background-color: #090c0a !important;
+}
+
+[data-theme='dark'] .bg-\[\#F1F0EB\],
+[data-theme='dark'] .bg-\[\#F1ECE2\],
+[data-theme='dark'] .bg-\[\#FAF6EE\] {
+  background-color: #0e1311 !important;
+}
+
+[data-theme='dark'] .bg-\[\#FBF9F5\]\/95,
+[data-theme='dark'] .bg-\[\#FBF9F5\]\/\[0\.97\],
+[data-theme='dark'] .bg-\[\#FDFBF7\],
+[data-theme='dark'] .bg-\[\#FBF8F3\],
+[data-theme='dark'] .bg-\[\#FBF8F3\]\/95 {
+  background-color: rgba(18, 22, 20, 0.94) !important;
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+}
+
+[data-theme='dark'] .bg-white,
+[data-theme='dark'] .bg-white\/96,
+[data-theme='dark'] .bg-white\/90,
+[data-theme='dark'] .bg-white\/80,
+[data-theme='dark'] .bg-white\/75,
+[data-theme='dark'] .bg-white\/70,
+[data-theme='dark'] .bg-\[\#FBF8F2\]\/90 {
+  background-color: rgba(24, 29, 26, 0.82) !important;
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+[data-theme='dark'] .bg-\[\#FAF9F6\],
+[data-theme='dark'] .bg-\[\#FAF8F4\],
+[data-theme='dark'] .bg-\[\#F7F6F2\],
+[data-theme='dark'] .bg-\[\#F2F1EC\],
+[data-theme='dark'] .bg-\[\#F8F6F1\] {
+  background-color: rgba(255, 255, 255, 0.055) !important;
+}
+
+[data-theme='dark'] .bg-\[\#E6E3DB\],
+[data-theme='dark'] .bg-\[\#EAE6DC\],
+[data-theme='dark'] .bg-\[\#EAE6DC\]\/90,
+[data-theme='dark'] .bg-\[\#EAE1D0\],
+[data-theme='dark'] .bg-\[\#EFE9DC\],
+[data-theme='dark'] .bg-\[\#F4EEE2\],
+[data-theme='dark'] .bg-\[\#E3DAC6\] {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .bg-\[\#ECFDF5\],
+[data-theme='dark'] .bg-\[\#E8F2EC\],
+[data-theme='dark'] .bg-\[\#E8F1EB\],
+[data-theme='dark'] .bg-\[\#E6F2EA\],
+[data-theme='dark'] .bg-\[\#E2EFE6\],
+[data-theme='dark'] .bg-\[\#E4F0E9\],
+[data-theme='dark'] .bg-\[\#E7EFE9\],
+[data-theme='dark'] .bg-\[\#F2F8F3\],
+[data-theme='dark'] .bg-\[\#F2F7F3\],
+[data-theme='dark'] .bg-\[\#F0F7F2\],
+[data-theme='dark'] .bg-\[\#E3F1E7\] {
+  background-color: rgba(110, 231, 183, 0.13) !important;
+  border-color: rgba(110, 231, 183, 0.26) !important;
+}
+
+[data-theme='dark'] .bg-\[\#F3E7CE\],
+[data-theme='dark'] .bg-\[\#FFFBEB\] {
+  background-color: rgba(214, 185, 123, 0.15) !important;
+  border-color: rgba(214, 185, 123, 0.24) !important;
+}
+
+[data-theme='dark'] .bg-\[\#FEF2F2\],
+[data-theme='dark'] .bg-\[\#FEE2E2\],
+[data-theme='dark'] .bg-\[\#FFF5F5\] {
+  background-color: rgba(248, 113, 113, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.25) !important;
+}
+
+/* Primary & Secondary Ink — Crisp Pearl White + Muted Sage + Champagne Brass */
+[data-theme='dark'] .text-\[\#111714\],
+[data-theme='dark'] .text-\[\#141A16\],
+[data-theme='dark'] .text-\[\#161B17\],
+[data-theme='dark'] .text-\[\#232B25\],
+[data-theme='dark'] .text-\[\#252B26\],
+[data-theme='dark'] .text-\[\#2D342E\],
+[data-theme='dark'] .text-\[\#313832\],
+[data-theme='dark'] .text-\[\#344038\],
+[data-theme='dark'] .text-\[\#3D4840\],
+[data-theme='dark'] .text-\[\#3C423E\] {
+  color: #f2f4f3 !important;
+}
+
+[data-theme='dark'] .text-\[\#4C5A50\],
+[data-theme='dark'] .text-\[\#5C625D\],
+[data-theme='dark'] .text-\[\#5D574C\],
+[data-theme='dark'] .text-\[\#666055\],
+[data-theme='dark'] .text-\[\#6B6559\],
+[data-theme='dark'] .text-\[\#6C726E\],
+[data-theme='dark'] .text-\[\#6F7570\],
+[data-theme='dark'] .text-\[\#756F63\],
+[data-theme='dark'] .text-\[\#8C8474\] {
+  color: #9ba59f !important;
+}
+
+/* Refined Muted Sage-Emerald instead of neon lime text mush */
+[data-theme='dark'] .text-\[\#0F3321\],
+[data-theme='dark'] .text-\[\#14532D\] {
+  color: #dcebe2 !important;
+}
+
+[data-theme='dark'] .text-\[\#15803D\],
+[data-theme='dark'] .text-\[\#1B5E3A\] {
+  color: #6ee7b7 !important;
+}
+
+[data-theme='dark'] .text-\[\#4C3209\],
+[data-theme='dark'] .text-\[\#8A5B12\],
+[data-theme='dark'] .text-\[\#B45309\] {
+  color: #e2c588 !important;
+}
+
+[data-theme='dark'] .text-\[\#C2352B\],
+[data-theme='dark'] .text-\[\#B3261E\],
+[data-theme='dark'] .text-\[\#B91C1C\] {
+  color: #fca5a5 !important;
+}
+
+/* Solid lime pill buttons preserve crisp dark ink */
+[data-theme='dark'] .bg-\[\#C8F05E\],
+[data-theme='dark'] .bg-\[\#D7F57A\] {
+  color: #0b2216 !important;
+}
+[data-theme='dark'] .bg-\[\#C8F05E\] *,
+[data-theme='dark'] .bg-\[\#D7F57A\] * {
+  color: #0b2216 !important;
+}
+
+/* Dark Mode Gauge Track */
+[data-theme='dark'] .munim-gauge-track {
+  stroke: rgba(255, 255, 255, 0.12) !important;
+}
+[data-theme='dark'] .munim-gauge-tick-off {
+  stroke: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Dark Mode Borders */
+[data-theme='dark'] .border-\[\#DFD5C2\],
+[data-theme='dark'] .border-\[\#E2D9C8\],
+[data-theme='dark'] .border-\[\#E2D9C7\],
+[data-theme='dark'] .border-\[\#E4DBCA\],
+[data-theme='dark'] .border-\[\#E5DEC9\],
+[data-theme='dark'] .border-\[\#EAE1D0\],
+[data-theme='dark'] .border-\[\#D8CEBB\],
+[data-theme='dark'] .border-\[\#0F3321\]\/10,
+[data-theme='dark'] .border-\[\#0F3321\]\/12,
+[data-theme='dark'] .border-\[\#0F3321\]\/\[0\.07\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.05\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.055\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.07\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.08\] {
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+[data-theme='dark'] input,
+[data-theme='dark'] select,
+[data-theme='dark'] textarea {
+  color: #f2f4f3;
+}
+
+[data-theme='dark'] input::placeholder,
+[data-theme='dark'] textarea::placeholder {
+  color: #7c8781;
+}
+
+[data-theme='dark'] .hover\:bg-\[\#E8E1D1\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#EAE1D0\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#F3EEE4\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#EFE9DC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#E7E4DC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#F2F1EC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#FEF2F2\]:hover {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+[data-theme='dark'] .bg-\[\#F6F5F1\]\/94 {
+  background-color: rgba(13, 17, 15, 0.88) !important;
+}
+
+/* Smooth Micro-Animations */
+.munim-press {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.munim-press:active {
+  transform: scale(0.965);
+}
+
+/* Smooth Accordion Height Expand (Sample bills, ThoughtLine trace, etc.) */
+.munim-accordion {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.munim-accordion.is-open {
+  grid-template-rows: 1fr;
+}
+.munim-accordion > div {
+  overflow: hidden;
+}
+
+/* Starred chat glide-up into Starred section */
+@keyframes munimStarSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+    background-color: rgba(110, 231, 183, 0.2);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    background-color: transparent;
+  }
+}
+.munim-star-slide {
+  animation: munimStarSlideIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Modal confirmation popup spring entrance */
+@keyframes munimModalPop {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.munim-modal-pop {
+  animation: munimModalPop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes munimSlideFromRight {
+  from {
+    opacity: 0;
+    transform: translate3d(26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes munimSlideFromLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-26px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.munim-slide-right {
+  animation: munimSlideFromRight 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.munim-slide-left {
+  animation: munimSlideFromLeft 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes munimSheetRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.munim-sheet-rise {
+  animation: munimSheetRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Lattice 3x3 Loader cell pulse (reactbits.dev/micro/lattice-loader) */
+@keyframes munimLatticePulse {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.munim-lattice-cell {
+  animation: munimLatticePulse 1.15s ease-in-out infinite;
+}
+
+/* Voice pill equalizer bar */
+@keyframes munimVoiceBar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+.munim-voice-bar {
+  animation: munimVoiceBar 0.78s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* Eclipse voice sphere gentle rim orbit */
+@keyframes munimEclipseOrbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+.munim-eclipse-orbit {
+  animation: munimEclipseOrbit 11s linear infinite;
+}
+
+@keyframes munimCardRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.munim-rise {
+  animation: munimCardRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.munim-delay-1 {
+  animation-delay: 45ms;
+}
+.munim-delay-2 {
+  animation-delay: 95ms;
+}
+.munim-delay-3 {
+  animation-delay: 145ms;
+}
+.munim-delay-4 {
+  animation-delay: 195ms;
+}
+
+@keyframes munimBarGrow {
+  from {
+    transform: scaleY(0.08);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+.munim-bar-grow {
+  transform-origin: center bottom;
+  animation: munimBarGrow 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes munimArcSweep {
+  from {
+    stroke-dashoffset: 240;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.munim-arc-sweep {
+  animation: munimArcSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.munim-droplet-move {
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 240ms ease;
+}
+.munim-droplet-icon {
+  transition:
+    transform 360ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 220ms ease;
+}
+.munim-nav-pill {
+  transition:
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease;
+}
+
+@keyframes munimFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.munim-fade-up {
+  animation: munimFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.munim-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.munim-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 128, 122, 0.32);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .munim-slide-right,
+  .munim-slide-left,
+  .munim-sheet-rise,
+  .munim-star-slide,
+  .munim-modal-pop,
+  .munim-lattice-cell,
+  .munim-voice-bar,
+  .munim-eclipse-orbit,
+  .munim-rise,
+  .munim-bar-grow,
+  .munim-arc-sweep,
+  .munim-droplet-move,
+  .munim-droplet-icon,
+  .munim-nav-pill,
+  .munim-accordion {
+    animation: none !important;
+    transition: none !important;
+  }
 }

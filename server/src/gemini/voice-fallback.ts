@@ -1,25 +1,44 @@
 /**
  * Feature: Push-to-Talk & Chip Voice Turn Fallback (`gemini/voice-fallback.ts`)
  * Use Cases:
- * - [ADR-003] Automatic Tier-2 voice path when `gemini-4-live` WebSockets are blocked by a
- *   corporate/venue firewall or microphone permissions are unavailable.
- * - Optional audio input is transcribed via `gemini-transcribe-1` (`v1beta`).
- * - Answer is generated strictly from verified backend verdict JSON via `gemini-4-hydrogen` +
- *   `numeralGuard` (falling back to pure-code explanation on failure).
- * - Optional spoken audio is synthesized via `gemini-3.8-flash-lite-tts` (`audio/wav`).
+ * - [ADR-003] Automatic Tier-2 voice path when `gemini-4-live` WebSockets are unavailable or for
+ *   text/voice chip actions inside the Agent view.
+ * - Routes seamlessly across all 10 capabilities (Payables verdict, GST filings & ITC, Unpaid
+ *   receivables, 3-tone payment reminder drafts, Cash/Spend Insights, Company Memory, and past chat
+ *   recall), with Indian TTS voice synthesis.
  */
+import {
+  type AdvisorCitation,
+  type AdvisorFigure,
+  askWorkspaceAdvisor,
+  type PaymentReminderDraft,
+} from '../advisor/ledger-advisor.js';
 import { verifyExplanationNumerals } from '../checks/numeral-guard.js';
 import { logCall, logGenAI } from '../config/logger.js';
 import { getModels, THINKING_LEVELS, TIMEOUTS_MS } from '../config/models.js';
 import type { InvoiceRecord } from '../schemas/invoice.js';
+import type {
+  BrainFact,
+  ChatSessionRecord,
+  GstFilingRecord,
+  ItcDecision,
+  ReceivableRecord,
+} from '../store/workspace-data.js';
 import { getV1BetaClient, getV1Client, withTimeout } from './client.js';
 
 export interface VoiceFallbackTurnInput {
+  workspaceId?: string;
   text?: string;
+  voiceId?: string;
   audioBase64?: string;
   audioMimeType?: string;
   activeInvoice: InvoiceRecord | null;
   recentInvoices: readonly InvoiceRecord[];
+  receivables?: readonly ReceivableRecord[];
+  filings?: readonly GstFilingRecord[];
+  brainFacts?: readonly BrainFact[];
+  itcDecisions?: Record<string, ItcDecision>;
+  pastChats?: readonly ChatSessionRecord[];
 }
 
 export interface VoiceFallbackTurnOutput {
@@ -29,12 +48,16 @@ export interface VoiceFallbackTurnOutput {
   replyAudioMimeType?: string;
   source: 'gemini_grounded' | 'deterministic_fallback';
   toolCalled: string;
+  citations?: AdvisorCitation[];
+  figures?: AdvisorFigure[];
+  askNext?: string[];
+  reminderDraft?: PaymentReminderDraft;
 }
 
 /**
  * Transcribes short push-to-talk audio clips using `gemini-transcribe-1` (`v1beta`).
  */
-async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promise<string> {
+export async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promise<string> {
   const models = getModels();
   const startedAt = Date.now();
   const aiBeta = getV1BetaClient();
@@ -52,7 +75,18 @@ async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promi
       generation_config: {
         transcription_config: {
           mode: 'smart',
-          custom_vocabulary: ['Munim', 'GSTIN', 'CGST', 'SGST', 'IGST', 'kacha', 'karun'],
+          custom_vocabulary: [
+            'Munim',
+            'GSTIN',
+            'GSTR',
+            'CGST',
+            'SGST',
+            'IGST',
+            'kacha',
+            'karun',
+            'MSME',
+            'reminder',
+          ],
         },
       },
       store: false,
@@ -74,12 +108,16 @@ async function transcribeVoiceClip(base64Audio: string, mimeType: string): Promi
 }
 
 /**
- * Synthesizes concise spoken WAV audio using `gemini-3.8-flash-lite-tts`.
+ * Synthesizes crisp natural spoken WAV audio using `gemini-3.8-flash-lite-tts` with Indian accent.
  */
-async function synthesizeSpeechWav(text: string): Promise<{ data: string; mimeType: string } | null> {
+async function synthesizeSpeechWav(
+  text: string,
+  voiceId?: string,
+): Promise<{ data: string; mimeType: string } | null> {
   const models = getModels();
   const startedAt = Date.now();
   const ai = getV1Client();
+  const lang = voiceId?.startsWith('hi-') ? 'hi-IN' : 'en-IN';
 
   try {
     const interaction = await withTimeout(
@@ -92,7 +130,7 @@ async function synthesizeSpeechWav(text: string): Promise<{ data: string; mimeTy
           speech_config: [
             {
               voice: 'Kore',
-              language: 'en-IN',
+              language: lang,
             },
           ],
         },
@@ -111,7 +149,7 @@ async function synthesizeSpeechWav(text: string): Promise<{ data: string; mimeTy
         operation: 'tts',
         model: models.tts,
         apiVersion: 'v1',
-        output: { bytes: interaction.output_audio.data.length },
+        output: { bytes: interaction.output_audio.data.length, lang },
         durationMs: Date.now() - startedAt,
         status: 'ok',
       });
@@ -134,7 +172,7 @@ async function synthesizeSpeechWav(text: string): Promise<{ data: string; mimeTy
 }
 
 /**
- * Executes one verified voice/chip Q&A turn without requiring a live WebSocket.
+ * Executes one grounded voice/chip Q&A turn without requiring a live WebSocket.
  */
 export async function runVoiceFallbackTurn(
   input: VoiceFallbackTurnInput,
@@ -144,6 +182,7 @@ export async function runVoiceFallbackTurn(
     hasAudio: Boolean(input.audioBase64),
     hasText: Boolean(input.text),
     invoiceId: input.activeInvoice?.id ?? 'none',
+    voiceId: input.voiceId ?? 'default',
   });
 
   let transcript = (input.text ?? '').trim();
@@ -159,12 +198,37 @@ export async function runVoiceFallbackTurn(
   }
 
   const target = input.activeInvoice ?? input.recentInvoices[0] ?? null;
-  if (!target) {
+  const qLower = transcript.toLowerCase();
+  const isSpecificActiveBillQuestion =
+    Boolean(target) &&
+    /\b(ye bill|this bill|pay karun|kya galat|flag|check|duplicate|gstin)\b/i.test(qLower) &&
+    !/\b(gst filed|gstr|unpaid|overdue|hasn't paid|reminder|mail|spend|forecast|runway|remember|yaad|pichli chat|all bills|sab)\b/i.test(
+      qLower,
+    );
+
+  if (!target || !isSpecificActiveBillQuestion) {
+    const advisorRes = await askWorkspaceAdvisor({
+      question: transcript,
+      workspaceId: input.workspaceId,
+      invoices: input.recentInvoices,
+      receivables: input.receivables,
+      filings: input.filings,
+      brainFacts: input.brainFacts,
+      itcDecisions: input.itcDecisions,
+      pastChats: input.pastChats,
+      ...(target ? { activeInvoiceId: target.id } : {}),
+    });
+    const audio = await synthesizeSpeechWav(advisorRes.answer, input.voiceId);
     return {
       transcript,
-      replyText: 'Abhi koi bill upload nahi hua hai. Pehle ek supplier bill upload ya demo bill select kijiye.',
-      source: 'deterministic_fallback',
-      toolCalled: 'list_recent_bills',
+      replyText: advisorRes.answer,
+      ...(audio ? { replyAudioBase64: audio.data, replyAudioMimeType: audio.mimeType } : {}),
+      source: advisorRes.source,
+      toolCalled: advisorRes.toolUsed,
+      citations: advisorRes.citations,
+      figures: advisorRes.figures,
+      askNext: advisorRes.askNext,
+      ...(advisorRes.reminderDraft ? { reminderDraft: advisorRes.reminderDraft } : {}),
     };
   }
 
@@ -186,6 +250,7 @@ export async function runVoiceFallbackTurn(
     grandTotal: target.grandTotalFormatted,
     riskVerdict: target.verdict.tier,
     status: target.status,
+    exposure: target.exposure,
     checks: target.checks.map((c) => ({ check: c.check, pass: c.pass, severity: c.severity, detail: c.detail })),
   });
 
@@ -198,9 +263,9 @@ export async function runVoiceFallbackTurn(
     const res = await withTimeout(
       ai.interactions.create({
         model: models.fast,
-        system_instruction: `You are Munim, voice assistant for Indian SMB owners.
-Answer the owner's question in the same language they used (Hinglish/Hindi if Hindi/Hinglish, English if English).
-Strictly restate ONLY facts and numbers from the verified JSON below. Never compute new numbers. Keep reply <= 2 crisp sentences.`,
+        system_instruction: `You are Munim, warm human Indian SMB voice assistant.
+Answer naturally in the same language (conversational Hinglish if Hindi/Hinglish, clear Indian English if English).
+Strictly restate ONLY exact verified numbers and flags from the JSON below. Never compute new numbers. Keep reply <= 2 fluid spoken sentences.`,
         input: `Owner asked: "${transcript}"\n\nVerified backend verdict JSON:\n${verifiedFacts}`,
         generation_config: {
           thinking_level: THINKING_LEVELS.explain,
@@ -237,7 +302,7 @@ Strictly restate ONLY facts and numbers from the verified JSON below. Never comp
     });
   }
 
-  const audio = await synthesizeSpeechWav(replyText);
+  const audio = await synthesizeSpeechWav(replyText, input.voiceId);
 
   return {
     transcript,
@@ -245,5 +310,6 @@ Strictly restate ONLY facts and numbers from the verified JSON below. Never comp
     ...(audio ? { replyAudioBase64: audio.data, replyAudioMimeType: audio.mimeType } : {}),
     source,
     toolCalled: 'get_invoice_verdict',
+    askNext: ['Is my Nov GST filed?', 'Who hasn\'t paid their bills yet?', 'Show Pay-First priority'],
   };
 }

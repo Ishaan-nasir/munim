@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
+import { verifyGstinRegistryLayers } from '../checks/gstin-registry.js';
 import { runAllVerificationChecks } from '../checks/run-checks.js';
 import { getEnv } from '../config/env.js';
 import { logCall, logError } from '../config/logger.js';
@@ -19,8 +20,13 @@ import { generateGroundedExplanation } from '../gemini/explain.js';
 import { extractInvoiceFields } from '../gemini/extract.js';
 import { triageUploadedDocument } from '../gemini/triage.js';
 import {
+  findMatchingDebitAlertForInvoice,
+  listWorkspaceBankAlerts,
+} from '../integrations/gmail-store.js';
+import {
   acquireAnalysisSlot,
   createRateLimiter,
+  getActorContext,
   getWorkspaceId,
   releaseAnalysisSlot,
   sniffAllowedMimeType,
@@ -31,6 +37,7 @@ import {
   toInvoiceDto,
   voidRequestSchema,
 } from '../schemas/invoice.js';
+import { getBusinessProfile, recordWorkspaceActivity } from '../store/account-store.js';
 import { getStore } from '../store/index.js';
 import { StoreConflictError, StoreNotFoundError } from '../store/memory-file-store.js';
 
@@ -178,20 +185,58 @@ export function buildInvoicesRouter(): Router {
           priorApprovedPaise: [],
         });
 
-        const [duplicateMatch, priorApprovedPaise] = await Promise.all([
-          store.findDuplicate(workspaceId, tempPreChecks.duplicateKey),
+        const [duplicateMatch, priorApprovedPaise, workspaceInvoices, profile, bankAlerts] = await Promise.all([
+          store.findDuplicate(
+            workspaceId,
+            tempPreChecks.duplicateKey,
+            tempPreChecks.fallbackDuplicateKey,
+          ),
           store.listSupplierApprovedTotals(
             workspaceId,
             extraction.extracted.supplierGstin ?? '',
             extraction.extracted.supplierName,
           ),
+          store.listInvoices(workspaceId, 50),
+          getBusinessProfile(workspaceId),
+          listWorkspaceBankAlerts(workspaceId),
         ]);
+
+        const gstinRegistryCheck = await verifyGstinRegistryLayers({
+          supplierName: extraction.extracted.supplierName,
+          supplierGstin: extraction.extracted.supplierGstin ?? '',
+          docFamily: tempPreChecks.docFamily,
+          syntaxCheckPass: tempPreChecks.gstinSyntaxPass,
+          hasTaxCharged: tempPreChecks.taxTotalPaise > 0,
+          existingInvoices: workspaceInvoices.items,
+        });
+
+        const matchingBankDebit = findMatchingDebitAlertForInvoice(
+          bankAlerts,
+          extraction.extracted.supplierName,
+          tempPreChecks.grandTotalPaise,
+        );
+        const extraChecks = [gstinRegistryCheck];
+        if (matchingBankDebit && !duplicateMatch) {
+          extraChecks.push({
+            check: 'bank_debit_match',
+            pass: false,
+            severity: 'HIGH',
+            detail: `Matched ${matchingBankDebit.bankName} **${matchingBankDebit.last4} DEBIT of ${matchingBankDebit.amountFormatted} on ${matchingBankDebit.txnDate} (UTR ${matchingBankDebit.referenceUtr}) — possible already-paid bill.`,
+            meta: {
+              bankAlertId: matchingBankDebit.id,
+              referenceUtr: matchingBankDebit.referenceUtr,
+              last4: matchingBankDebit.last4,
+            },
+          });
+        }
 
         const verified = runAllVerificationChecks({
           extracted: extraction.extracted,
           triage,
           duplicateMatch,
           priorApprovedPaise,
+          extraChecks,
+          homeStateCode: profile.homeStateCode,
         });
 
         // Step 4: Grounded Hinglish + English explanation (+ numeralGuard + code fallback)
@@ -230,10 +275,12 @@ export function buildInvoicesRouter(): Router {
           },
           checks: verified.checks,
           verdict: verified.verdict,
+          exposure: verified.exposure,
           explanation,
           createdAt: now,
         };
 
+        const actor = getActorContext(req);
         await store.saveInvoice(record, {
           id: `evt_${randomUUID().slice(0, 12)}`,
           workspaceId,
@@ -246,6 +293,15 @@ export function buildInvoicesRouter(): Router {
             sourceLabel,
           },
           createdAt: now,
+        });
+        await recordWorkspaceActivity({
+          workspaceId,
+          action: 'BILL_SCANNED',
+          entityType: 'bill',
+          entityId: id,
+          summary: `Scanned bill ${record.supplierName} #${record.invoiceNumberRaw} (${record.grandTotalFormatted}) -> ${record.verdict.tier}`,
+          actorName: actor.name,
+          actorRole: actor.role,
         });
 
         res.json({ invoice: toInvoiceDto(record), replayedFromHash: false });
@@ -347,12 +403,23 @@ export function buildInvoicesRouter(): Router {
     }
 
     try {
+      const actor = getActorContext(req);
       const output = await getStore().recordDecision({
         workspaceId,
         invoiceId,
         decision: parsed.data.decision,
         note: parsed.data.note,
         duplicateOverrideReason: parsed.data.duplicateOverrideReason,
+        actorLabel: actor.label,
+      });
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: parsed.data.decision === 'APPROVED' ? 'BILL_APPROVED' : 'BILL_REJECTED',
+        entityType: 'bill',
+        entityId: invoiceId,
+        summary: `${parsed.data.decision === 'APPROVED' ? 'Approved' : 'Rejected'} ${output.invoice.supplierName} #${output.invoice.invoiceNumberRaw} (${output.invoice.grandTotalFormatted})`,
+        actorName: actor.name,
+        actorRole: actor.role,
       });
       res.json({ invoice: toInvoiceDto(output.invoice), auditEvent: output.auditEvent });
     } catch (err) {
@@ -381,7 +448,22 @@ export function buildInvoicesRouter(): Router {
     }
 
     try {
-      const output = await getStore().voidInvoice(workspaceId, invoiceId, parsed.data.reason);
+      const actor = getActorContext(req);
+      const output = await getStore().voidInvoice(
+        workspaceId,
+        invoiceId,
+        parsed.data.reason,
+        actor.label,
+      );
+      await recordWorkspaceActivity({
+        workspaceId,
+        action: 'BILL_VOIDED',
+        entityType: 'bill',
+        entityId: invoiceId,
+        summary: `Voided ${output.invoice.supplierName} #${output.invoice.invoiceNumberRaw}: ${parsed.data.reason}`,
+        actorName: actor.name,
+        actorRole: actor.role,
+      });
       res.json({ invoice: toInvoiceDto(output.invoice), auditEvent: output.auditEvent });
     } catch (err) {
       if (err instanceof StoreNotFoundError) {

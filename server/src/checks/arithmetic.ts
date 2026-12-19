@@ -21,6 +21,7 @@ export interface ArithmeticOutcome {
   subtotalPaise: bigint | null;
   taxTotalPaise: bigint;
   grandTotalPaise: bigint | null;
+  roundOffPaise: bigint;
 }
 
 /**
@@ -46,6 +47,7 @@ export function checkArithmetic(invoice: ExtractedInvoice): ArithmeticOutcome {
       subtotalPaise: subRes.ok ? subRes.paise : null,
       taxTotalPaise: 0n,
       grandTotalPaise: grandRes.ok ? grandRes.paise : null,
+      roundOffPaise: 0n,
     };
   }
 
@@ -140,6 +142,7 @@ export function checkArithmetic(invoice: ExtractedInvoice): ArithmeticOutcome {
       subtotalPaise,
       taxTotalPaise,
       grandTotalPaise,
+      roundOffPaise,
     };
   }
 
@@ -153,5 +156,6 @@ export function checkArithmetic(invoice: ExtractedInvoice): ArithmeticOutcome {
     subtotalPaise,
     taxTotalPaise,
     grandTotalPaise,
+    roundOffPaise,
   };
 }

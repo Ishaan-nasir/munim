@@ -12,7 +12,16 @@ const REDACT_KEY_RE = /api[-_]?key|token|secret|password|authorization|credentia
 const MAX_STRING_LEN = 320;
 
 export interface GenAILogEntry {
-  operation: 'triage' | 'extract' | 'explain' | 'auth_token' | 'transcribe' | 'tts' | 'voice_reply';
+  operation:
+    | 'triage'
+    | 'extract'
+    | 'explain'
+    | 'auth_token'
+    | 'transcribe'
+    | 'tts'
+    | 'voice_reply'
+    | 'advisor'
+    | 'gstin_registry';
   model: string;
   apiVersion: 'v1' | 'v1beta';
   prompt?: unknown;

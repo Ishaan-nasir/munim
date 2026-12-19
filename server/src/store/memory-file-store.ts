@@ -8,11 +8,14 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { DuplicateLookupMatch } from '../checks/run-checks.js';
+import {
+  type DuplicateLookupMatch,
+  runAllVerificationChecks,
+} from '../checks/run-checks.js';
 import { computeGstinCheckDigit } from '../checks/gstin.js';
-import { buildDuplicateKey, normaliseInvoiceNumber } from '../checks/duplicate-key.js';
+import { buildFallbackDuplicateKey } from '../checks/duplicate-key.js';
 import { logCall } from '../config/logger.js';
-import type { AuditEvent, InvoiceRecord } from '../schemas/invoice.js';
+import type { AuditEvent, ExtractedInvoice, InvoiceRecord, TriageResult } from '../schemas/invoice.js';
 import type { DecisionInput, DecisionOutput, InvoiceStore, ListInvoicesResult } from './types.js';
 
 interface PersistedShape {
@@ -84,7 +87,11 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
     return null;
   }
 
-  async findDuplicate(workspaceId: string, duplicateKey: string): Promise<DuplicateLookupMatch | null> {
+  async findDuplicate(
+    workspaceId: string,
+    duplicateKey: string,
+    fallbackDuplicateKey?: string,
+  ): Promise<DuplicateLookupMatch | null> {
     for (const rec of this.invoices.values()) {
       if (
         rec.workspaceId === workspaceId &&
@@ -97,6 +104,23 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
           existingStatus: rec.status,
           existingDate: rec.invoiceDate || rec.createdAt.slice(0, 10),
         };
+      }
+    }
+    if (fallbackDuplicateKey) {
+      for (const rec of this.invoices.values()) {
+        if (
+          rec.workspaceId === workspaceId &&
+          (rec.status === 'APPROVED' || rec.status === 'PENDING_APPROVAL') &&
+          buildFallbackDuplicateKey(rec.supplierName, rec.invoiceNumberRaw, rec.docFamily) ===
+            fallbackDuplicateKey
+        ) {
+          return {
+            existingInvoiceId: rec.id,
+            existingInvoiceNumber: rec.invoiceNumberRaw,
+            existingStatus: rec.status,
+            existingDate: rec.invoiceDate || rec.createdAt.slice(0, 10),
+          };
+        }
       }
     }
     return null;
@@ -170,6 +194,7 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
       actor: 'owner',
       metadata: {
         decision: input.decision,
+        actorLabel: input.actorLabel || 'owner',
         ...(input.note ? { note: input.note } : {}),
       },
       createdAt: now,
@@ -181,7 +206,12 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
     return { invoice: structuredClone(updated), auditEvent: structuredClone(auditEvent) };
   }
 
-  async voidInvoice(workspaceId: string, invoiceId: string, reason: string): Promise<DecisionOutput> {
+  async voidInvoice(
+    workspaceId: string,
+    invoiceId: string,
+    reason: string,
+    actorLabel?: string,
+  ): Promise<DecisionOutput> {
     const existing = this.invoices.get(invoiceId);
     if (!existing || existing.workspaceId !== workspaceId) {
       throw new StoreNotFoundError(`Invoice ${invoiceId} not found`);
@@ -202,7 +232,7 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
       invoiceId,
       action: 'INVOICE_VOIDED',
       actor: 'owner',
-      metadata: { reason },
+      metadata: { reason, actorLabel: actorLabel || 'owner' },
       createdAt: now,
     };
     this.invoices.set(updated.id, updated);
@@ -214,6 +244,14 @@ export class MemoryFileInvoiceStore implements InvoiceStore {
   async recordAuditEvent(event: AuditEvent): Promise<void> {
     this.auditEvents.push(structuredClone(event));
     this.flush();
+  }
+
+  async listAuditEvents(workspaceId: string, limit = 50): Promise<AuditEvent[]> {
+    return this.auditEvents
+      .filter((e) => e.workspaceId === workspaceId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((e) => structuredClone(e));
   }
 
   async seedDemoBaseline(workspaceId: string, reset: boolean): Promise<{ seededCount: number }> {
@@ -248,37 +286,141 @@ export class StoreConflictError extends Error {
   readonly statusCode = 409;
 }
 
+interface BaselineSeedSpec {
+  id: string;
+  sourceLabel: string;
+  contentSha256: string;
+  extracted: ExtractedInvoice;
+  invoiceDate: string;
+  decidedAt: string;
+  createdAt: string;
+  approvedSummary: string;
+  explanationHi: string;
+  explanationEn: string;
+}
+
+const CLEAN_SEED_TRIAGE: TriageResult = {
+  mode: 'decisions_api',
+  docType: 'gst_tax_invoice',
+  docTypeConfidence: 0.99,
+  legibilityScore: 3,
+  isHandwritten: false,
+  injectionOrTamperProb: 0.01,
+};
+
 /**
  * Generates clean synthetic baseline invoices (including already-paid INV-2026-0418 from 14 Dec)
- * so the 60-second duplicate & supplier-history demo works out of the box.
+ * with every check, score, and exposure computed through `runAllVerificationChecks`.
  */
 export function buildDemoBaselineInvoices(workspaceId: string): InvoiceRecord[] {
   const validBalajiGstin = `07AABCS1429B1Z${computeGstinCheckDigit('07AABCS1429B1Z')}`;
   const validBuyerGstin = `07AAACB5343E1Z${computeGstinCheckDigit('07AAACB5343E1Z')}`;
-  const badTrapGstin = '07AABCS1429B1Z3'; // intentional bad check digit used in 60s demo trap
   const validApexGstin = `27AAACA8123F1Z${computeGstinCheckDigit('27AAACA8123F1Z')}`;
 
-  return [
+  // Chronological order so later bills include prior approved supplier totals
+  const specs: BaselineSeedSpec[] = [
     {
-      id: `inv_seed_${workspaceId}_balaji_0418`,
-      workspaceId,
-      sourceLabel: 'Seeded Baseline (Paid 14 Dec)',
-      contentSha256: 'seed_sha_balaji_0418',
-      duplicateKey: buildDuplicateKey(badTrapGstin, 'Shree Balaji Traders', 'INV-2026-0418', 'gst_tax_invoice'),
-      docFamily: 'gst_tax_invoice',
-      status: 'APPROVED',
-      supplierName: 'Shree Balaji Traders',
-      supplierGstin: badTrapGstin,
-      buyerGstin: validBuyerGstin,
-      invoiceNumberRaw: 'INV-2026-0418',
-      invoiceNumberNorm: normaliseInvoiceNumber('INV-2026-0418'),
-      invoiceDate: '2026-12-14',
-      grandTotalPaise: 4956000,
-      grandTotalFormatted: '₹49,560',
+      id: `inv_seed_${workspaceId}_apex_hist_1`,
+      sourceLabel: 'Seeded Baseline (Apex Nov)',
+      contentSha256: 'seed_sha_apex_1',
+      invoiceDate: '2026-11-20',
+      decidedAt: '2026-11-20T10:00:00.000Z',
+      createdAt: '2026-11-20T09:55:00.000Z',
+      approvedSummary: 'Approved on 20 Nov 2026. All checks passed.',
+      explanationHi: 'Apex Industrial Fasteners ka pichla bill ₹14,160 approved hai.',
+      explanationEn: 'Prior Apex Industrial Fasteners bill for ₹14,160 approved.',
+      extracted: {
+        documentTitle: 'TAX INVOICE',
+        supplierName: 'Apex Industrial Fasteners',
+        supplierGstin: validApexGstin,
+        buyerName: 'Kamal Hardware Store',
+        buyerGstin: validBuyerGstin,
+        invoiceNumber: 'APX/26-27/101',
+        invoiceDate: '2026-11-20',
+        placeOfSupply: 'Delhi (07)',
+        lineItems: [{ description: 'SS Bolts M10', qty: '100', rate: '120.00', taxableValue: '12,000.00' }],
+        subtotalTaxableValue: '12,000.00',
+        gstRatePct: '18%',
+        igstAmount: '2,160.00',
+        taxTotal: '2,160.00',
+        grandTotal: '14,160.00',
+        amountInWords: 'Rupees Fourteen Thousand One Hundred Sixty Only',
+        unparsedRows: [],
+      },
+    },
+    {
+      id: `inv_seed_${workspaceId}_balaji_clean_hist`,
+      sourceLabel: 'Seeded Baseline (Balaji Nov)',
+      contentSha256: 'seed_sha_balaji_nov',
+      invoiceDate: '2026-11-28',
+      decidedAt: '2026-11-28T15:00:00.000Z',
+      createdAt: '2026-11-28T14:55:00.000Z',
+      approvedSummary: 'Approved on 28 Nov 2026. All checks passed.',
+      explanationHi: 'Shree Balaji Traders ka pichla bill ₹44,840 approved hai.',
+      explanationEn: 'Prior Shree Balaji Traders bill for ₹44,840 approved.',
       extracted: {
         documentTitle: 'TAX INVOICE',
         supplierName: 'Shree Balaji Traders',
-        supplierGstin: badTrapGstin,
+        supplierGstin: validBalajiGstin,
+        buyerName: 'Kamal Hardware Store',
+        buyerGstin: validBuyerGstin,
+        invoiceNumber: 'INV-2026-0390',
+        invoiceDate: '2026-11-28',
+        placeOfSupply: 'Delhi (07)',
+        lineItems: [{ description: 'PVC Conduit Pipes', qty: '100', rate: '380.00', taxableValue: '38,000.00' }],
+        subtotalTaxableValue: '38,000.00',
+        gstRatePct: '18%',
+        cgstAmount: '3,420.00',
+        sgstAmount: '3,420.00',
+        taxTotal: '6,840.00',
+        grandTotal: '44,840.00',
+        amountInWords: 'Rupees Forty Four Thousand Eight Hundred Forty Only',
+        unparsedRows: [],
+      },
+    },
+    {
+      id: `inv_seed_${workspaceId}_apex_hist_2`,
+      sourceLabel: 'Seeded Baseline (Apex Dec)',
+      contentSha256: 'seed_sha_apex_2',
+      invoiceDate: '2026-12-05',
+      decidedAt: '2026-12-05T10:00:00.000Z',
+      createdAt: '2026-12-05T09:55:00.000Z',
+      approvedSummary: 'Approved on 5 Dec 2026. All checks passed.',
+      explanationHi: 'Apex Industrial Fasteners ka pichla bill ₹15,340 approved hai.',
+      explanationEn: 'Prior Apex Industrial Fasteners bill for ₹15,340 approved.',
+      extracted: {
+        documentTitle: 'TAX INVOICE',
+        supplierName: 'Apex Industrial Fasteners',
+        supplierGstin: validApexGstin,
+        buyerName: 'Kamal Hardware Store',
+        buyerGstin: validBuyerGstin,
+        invoiceNumber: 'APX/26-27/109',
+        invoiceDate: '2026-12-05',
+        placeOfSupply: 'Delhi (07)',
+        lineItems: [{ description: 'Anchor Fasteners', qty: '130', rate: '100.00', taxableValue: '13,000.00' }],
+        subtotalTaxableValue: '13,000.00',
+        gstRatePct: '18%',
+        igstAmount: '2,340.00',
+        taxTotal: '2,340.00',
+        grandTotal: '15,340.00',
+        amountInWords: 'Rupees Fifteen Thousand Three Hundred Forty Only',
+        unparsedRows: [],
+      },
+    },
+    {
+      id: `inv_seed_${workspaceId}_balaji_0418`,
+      sourceLabel: 'Seeded Baseline (Paid 14 Dec)',
+      contentSha256: 'seed_sha_balaji_0418',
+      invoiceDate: '2026-12-14',
+      decidedAt: '2026-12-14T11:30:00.000Z',
+      createdAt: '2026-12-14T11:25:00.000Z',
+      approvedSummary: 'Approved on 14 Dec 2026. All checks passed.',
+      explanationHi: 'Shree Balaji Traders ka bill #INV-2026-0418 (₹49,560) 14 Dec ko approve ho chuka hai.',
+      explanationEn: 'Baseline bill #INV-2026-0418 from Shree Balaji Traders (₹49,560) approved on 14 Dec 2026.',
+      extracted: {
+        documentTitle: 'TAX INVOICE',
+        supplierName: 'Shree Balaji Traders',
+        supplierGstin: validBalajiGstin,
         buyerName: 'Kamal Hardware Store',
         buyerGstin: validBuyerGstin,
         invoiceNumber: 'INV-2026-0418',
@@ -302,200 +444,60 @@ export function buildDemoBaselineInvoices(workspaceId: string): InvoiceRecord[] 
         amountInWords: 'Rupees Forty Nine Thousand Five Hundred Sixty Only',
         unparsedRows: [],
       },
-      triage: {
-        mode: 'decisions_api',
-        docType: 'gst_tax_invoice',
-        docTypeConfidence: 0.99,
-        legibilityScore: 3,
-        isHandwritten: false,
-        injectionOrTamperProb: 0.01,
-      },
-      extractionMeta: { modelUsed: 'seed-baseline', escalated: false, durationMs: 0 },
-      checks: [
-        { check: 'gstin_checksum', pass: true, severity: 'LOW', detail: 'Baseline seeded invoice (14 Dec).' },
-      ],
-      verdict: {
-        tier: 'LOW',
-        score: 0,
-        failedHighCount: 0,
-        failedMediumCount: 0,
-        summary: 'Baseline settled bill from 14 Dec 2026.',
-      },
-      explanation: {
-        hi: 'Shree Balaji Traders ka bill #INV-2026-0418 (₹49,560) 14 Dec ko approve ho chuka hai.',
-        en: 'Baseline bill #INV-2026-0418 from Shree Balaji Traders (₹49,560) approved on 14 Dec 2026.',
-        source: 'template_fallback',
-        numeralGuardOk: true,
-      },
-      decidedBy: 'owner',
-      decidedAt: '2026-12-14T11:30:00.000Z',
-      createdAt: '2026-12-14T11:25:00.000Z',
-    },
-    {
-      id: `inv_seed_${workspaceId}_apex_hist_1`,
-      workspaceId,
-      sourceLabel: 'Seeded Baseline (Apex Nov)',
-      contentSha256: 'seed_sha_apex_1',
-      duplicateKey: buildDuplicateKey(validApexGstin, 'Apex Industrial Fasteners', 'APX/26-27/101', 'gst_tax_invoice'),
-      docFamily: 'gst_tax_invoice',
-      status: 'APPROVED',
-      supplierName: 'Apex Industrial Fasteners',
-      supplierGstin: validApexGstin,
-      buyerGstin: validBuyerGstin,
-      invoiceNumberRaw: 'APX/26-27/101',
-      invoiceNumberNorm: normaliseInvoiceNumber('APX/26-27/101'),
-      invoiceDate: '2026-11-20',
-      grandTotalPaise: 1416000, // ₹14,160
-      grandTotalFormatted: '₹14,160',
-      extracted: {
-        documentTitle: 'TAX INVOICE',
-        supplierName: 'Apex Industrial Fasteners',
-        supplierGstin: validApexGstin,
-        buyerName: 'Kamal Hardware Store',
-        buyerGstin: validBuyerGstin,
-        invoiceNumber: 'APX/26-27/101',
-        invoiceDate: '2026-11-20',
-        placeOfSupply: 'Delhi (07)',
-        lineItems: [{ description: 'SS Bolts M10', qty: '100', rate: '120.00', taxableValue: '12,000.00' }],
-        subtotalTaxableValue: '12,000.00',
-        gstRatePct: '18%',
-        igstAmount: '2,160.00',
-        taxTotal: '2,160.00',
-        grandTotal: '14,160.00',
-        amountInWords: 'Rupees Fourteen Thousand One Hundred Sixty Only',
-        unparsedRows: [],
-      },
-      triage: {
-        mode: 'decisions_api',
-        docType: 'gst_tax_invoice',
-        docTypeConfidence: 0.99,
-        legibilityScore: 3,
-        isHandwritten: false,
-        injectionOrTamperProb: 0.01,
-      },
-      extractionMeta: { modelUsed: 'seed-baseline', escalated: false, durationMs: 0 },
-      checks: [{ check: 'gstin_checksum', pass: true, severity: 'LOW', detail: `Valid GSTIN ${validApexGstin}` }],
-      verdict: { tier: 'LOW', score: 0, failedHighCount: 0, failedMediumCount: 0, summary: 'Baseline settled bill.' },
-      explanation: {
-        hi: 'Apex Industrial Fasteners ka pichla bill ₹14,160 approved hai.',
-        en: 'Prior Apex Industrial Fasteners bill for ₹14,160 approved.',
-        source: 'template_fallback',
-        numeralGuardOk: true,
-      },
-      decidedBy: 'owner',
-      decidedAt: '2026-11-20T10:00:00.000Z',
-      createdAt: '2026-11-20T09:55:00.000Z',
-    },
-    {
-      id: `inv_seed_${workspaceId}_apex_hist_2`,
-      workspaceId,
-      sourceLabel: 'Seeded Baseline (Apex Dec)',
-      contentSha256: 'seed_sha_apex_2',
-      duplicateKey: buildDuplicateKey(validApexGstin, 'Apex Industrial Fasteners', 'APX/26-27/109', 'gst_tax_invoice'),
-      docFamily: 'gst_tax_invoice',
-      status: 'APPROVED',
-      supplierName: 'Apex Industrial Fasteners',
-      supplierGstin: validApexGstin,
-      buyerGstin: validBuyerGstin,
-      invoiceNumberRaw: 'APX/26-27/109',
-      invoiceNumberNorm: normaliseInvoiceNumber('APX/26-27/109'),
-      invoiceDate: '2026-12-05',
-      grandTotalPaise: 1534000, // ₹15,340
-      grandTotalFormatted: '₹15,340',
-      extracted: {
-        documentTitle: 'TAX INVOICE',
-        supplierName: 'Apex Industrial Fasteners',
-        supplierGstin: validApexGstin,
-        buyerName: 'Kamal Hardware Store',
-        buyerGstin: validBuyerGstin,
-        invoiceNumber: 'APX/26-27/109',
-        invoiceDate: '2026-12-05',
-        placeOfSupply: 'Delhi (07)',
-        lineItems: [{ description: 'Anchor Fasteners', qty: '130', rate: '100.00', taxableValue: '13,000.00' }],
-        subtotalTaxableValue: '13,000.00',
-        gstRatePct: '18%',
-        igstAmount: '2,340.00',
-        taxTotal: '2,340.00',
-        grandTotal: '15,340.00',
-        amountInWords: 'Rupees Fifteen Thousand Three Hundred Forty Only',
-        unparsedRows: [],
-      },
-      triage: {
-        mode: 'decisions_api',
-        docType: 'gst_tax_invoice',
-        docTypeConfidence: 0.99,
-        legibilityScore: 3,
-        isHandwritten: false,
-        injectionOrTamperProb: 0.01,
-      },
-      extractionMeta: { modelUsed: 'seed-baseline', escalated: false, durationMs: 0 },
-      checks: [{ check: 'gstin_checksum', pass: true, severity: 'LOW', detail: `Valid GSTIN ${validApexGstin}` }],
-      verdict: { tier: 'LOW', score: 0, failedHighCount: 0, failedMediumCount: 0, summary: 'Baseline settled bill.' },
-      explanation: {
-        hi: 'Apex Industrial Fasteners ka pichla bill ₹15,340 approved hai.',
-        en: 'Prior Apex Industrial Fasteners bill for ₹15,340 approved.',
-        source: 'template_fallback',
-        numeralGuardOk: true,
-      },
-      decidedBy: 'owner',
-      decidedAt: '2026-12-05T10:00:00.000Z',
-      createdAt: '2026-12-05T09:55:00.000Z',
-    },
-    {
-      id: `inv_seed_${workspaceId}_balaji_clean_hist`,
-      workspaceId,
-      sourceLabel: 'Seeded Baseline (Balaji Nov)',
-      contentSha256: 'seed_sha_balaji_nov',
-      duplicateKey: buildDuplicateKey(validBalajiGstin, 'Shree Balaji Traders', 'INV-2026-0390', 'gst_tax_invoice'),
-      docFamily: 'gst_tax_invoice',
-      status: 'APPROVED',
-      supplierName: 'Shree Balaji Traders',
-      supplierGstin: validBalajiGstin,
-      buyerGstin: validBuyerGstin,
-      invoiceNumberRaw: 'INV-2026-0390',
-      invoiceNumberNorm: normaliseInvoiceNumber('INV-2026-0390'),
-      invoiceDate: '2026-11-28',
-      grandTotalPaise: 4484000, // ₹44,840
-      grandTotalFormatted: '₹44,840',
-      extracted: {
-        documentTitle: 'TAX INVOICE',
-        supplierName: 'Shree Balaji Traders',
-        supplierGstin: validBalajiGstin,
-        buyerName: 'Kamal Hardware Store',
-        buyerGstin: validBuyerGstin,
-        invoiceNumber: 'INV-2026-0390',
-        invoiceDate: '2026-11-28',
-        placeOfSupply: 'Delhi (07)',
-        lineItems: [{ description: 'PVC Conduit Pipes', qty: '100', rate: '380.00', taxableValue: '38,000.00' }],
-        subtotalTaxableValue: '38,000.00',
-        gstRatePct: '18%',
-        cgstAmount: '3,420.00',
-        sgstAmount: '3,420.00',
-        taxTotal: '6,840.00',
-        grandTotal: '44,840.00',
-        amountInWords: 'Rupees Forty Four Thousand Eight Hundred Forty Only',
-        unparsedRows: [],
-      },
-      triage: {
-        mode: 'decisions_api',
-        docType: 'gst_tax_invoice',
-        docTypeConfidence: 0.99,
-        legibilityScore: 3,
-        isHandwritten: false,
-        injectionOrTamperProb: 0.01,
-      },
-      extractionMeta: { modelUsed: 'seed-baseline', escalated: false, durationMs: 0 },
-      checks: [{ check: 'gstin_checksum', pass: true, severity: 'LOW', detail: `Valid GSTIN ${validBalajiGstin}` }],
-      verdict: { tier: 'LOW', score: 0, failedHighCount: 0, failedMediumCount: 0, summary: 'Baseline settled bill.' },
-      explanation: {
-        hi: 'Shree Balaji Traders ka pichla bill ₹44,840 approved hai.',
-        en: 'Prior Shree Balaji Traders bill for ₹44,840 approved.',
-        source: 'template_fallback',
-        numeralGuardOk: true,
-      },
-      decidedBy: 'owner',
-      decidedAt: '2026-11-28T15:00:00.000Z',
-      createdAt: '2026-11-28T14:55:00.000Z',
     },
   ];
+
+  const built: InvoiceRecord[] = [];
+  for (const spec of specs) {
+    const cleanGstin = (spec.extracted.supplierGstin ?? '').trim().toUpperCase();
+    const priorApprovedPaise = built
+      .filter((r) => r.supplierGstin === cleanGstin)
+      .map((r) => BigInt(r.grandTotalPaise));
+
+    const verified = runAllVerificationChecks({
+      extracted: spec.extracted,
+      triage: CLEAN_SEED_TRIAGE,
+      duplicateMatch: null,
+      priorApprovedPaise,
+    });
+
+    built.push({
+      id: spec.id,
+      workspaceId,
+      sourceLabel: spec.sourceLabel,
+      contentSha256: spec.contentSha256,
+      duplicateKey: verified.duplicateKey,
+      docFamily: verified.docFamily,
+      status: 'APPROVED',
+      supplierName: spec.extracted.supplierName,
+      supplierGstin: cleanGstin,
+      buyerGstin: (spec.extracted.buyerGstin ?? '').trim().toUpperCase(),
+      invoiceNumberRaw: spec.extracted.invoiceNumber,
+      invoiceNumberNorm: verified.invoiceNumberNorm,
+      invoiceDate: spec.invoiceDate,
+      grandTotalPaise: verified.grandTotalPaise,
+      grandTotalFormatted: verified.grandTotalFormatted,
+      extracted: spec.extracted,
+      triage: CLEAN_SEED_TRIAGE,
+      extractionMeta: { modelUsed: 'seed-baseline', escalated: false, durationMs: 0 },
+      checks: verified.checks,
+      verdict: {
+        ...verified.verdict,
+        summary: spec.approvedSummary,
+      },
+      exposure: verified.exposure,
+      explanation: {
+        hi: spec.explanationHi,
+        en: spec.explanationEn,
+        source: 'template_fallback',
+        numeralGuardOk: true,
+      },
+      decidedBy: 'owner',
+      decidedAt: spec.decidedAt,
+      createdAt: spec.createdAt,
+    });
+  }
+
+  // Return newest-first matching store listing order
+  return built.reverse();
 }

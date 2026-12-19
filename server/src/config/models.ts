@@ -11,6 +11,7 @@ export interface ModelCatalog {
   decision: string;
   fast: string;
   reasoning: string;
+  secondaryFallback: string;
   fallback: string;
   live: string;
   transcribe: string;
@@ -19,13 +20,15 @@ export interface ModelCatalog {
 
 /**
  * Returns the active Gemini model IDs, honoring optional centralized env overrides.
+ * Runs a 100% Gemini 4-first stack (`gemini-4-helium` primary, `gemini-4-hydrogen` fallback).
  */
 export function getModels(): ModelCatalog {
   const { modelOverrides } = getEnv();
   return {
     decision: modelOverrides.decision || 'gemini-decision-2',
-    fast: modelOverrides.fast || 'gemini-4-hydrogen',
+    fast: modelOverrides.fast || 'gemini-4-helium',
     reasoning: modelOverrides.reasoning || 'gemini-4-neon',
+    secondaryFallback: modelOverrides.secondaryFallback || 'gemini-4-hydrogen',
     fallback: modelOverrides.fallback || 'gemini-3.5-flash-lite',
     live: modelOverrides.live || 'gemini-4-live',
     transcribe: modelOverrides.transcribe || 'gemini-transcribe-1',
@@ -35,8 +38,9 @@ export function getModels(): ModelCatalog {
 
 export const THINKING_LEVELS = {
   triageDefault: 'low',
-  extractPrinted: 'low',
+  extractPrinted: 'minimal',
   extractHandwritten: 'high',
+  extractSecondary: 'low',
   extractFallback: 'minimal',
   explain: 'low',
   liveDefault: 'minimal',
@@ -80,10 +84,17 @@ export const RATE_LIMITS = {
 } as const;
 
 /**
- * Permitted Indian GST supply rates in basis points (1% = 100n bp).
- * Covers {0, 0.25, 3, 5, 12, 18, 28}% as specified in AGENT.md.
+ * CBIC Notification No. 09/2025-Central Tax (Rate) effective date (22 Sep 2025):
+ * GST 2.0 consolidated slabs to {0, 0.25, 3, 5, 18, 40}%.
  */
-export const PERMITTED_GST_SLABS_BP = new Set<bigint>([
+export const GST_2_REFORM_DATE_ISO = '2025-09-22';
+export const GST_2_REFORM_UTC_MS = Date.UTC(2025, 8, 22);
+
+/**
+ * Permitted Indian GST supply rates in basis points (1% = 100n bp) BEFORE 22 Sep 2025.
+ * Covers {0, 0.25, 3, 5, 12, 18, 28}%.
+ */
+export const PRE_REFORM_GST_SLABS_BP = new Set<bigint>([
   0n,
   25n,
   300n,
@@ -92,6 +103,24 @@ export const PERMITTED_GST_SLABS_BP = new Set<bigint>([
   1800n,
   2800n,
 ]);
+
+/**
+ * Permitted Indian GST supply rates in basis points (1% = 100n bp) FROM 22 Sep 2025 onward.
+ * Covers {0, 0.25, 3, 5, 18, 40}%.
+ */
+export const POST_REFORM_GST_SLABS_BP = new Set<bigint>([
+  0n,
+  25n,
+  300n,
+  500n,
+  1800n,
+  4000n,
+]);
+
+/**
+ * Default permitted GST slabs (current GST 2.0 regime).
+ */
+export const PERMITTED_GST_SLABS_BP = POST_REFORM_GST_SLABS_BP;
 
 /**
  * Allowed rounding tolerance in integer paise (100n paise = ₹1.00).

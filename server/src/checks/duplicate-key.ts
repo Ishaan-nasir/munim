@@ -94,3 +94,24 @@ export function buildDuplicateKey(
   const bucket = family === 'credit_note' || family === 'debit_note' ? family : 'bill';
   return `${bucket}|${partyPart}|${normInv}`;
 }
+
+/**
+ * Builds a secondary name-normalized duplicate key so invoices with a tweaked/bad GSTIN digit
+ * still match previously paid or pending bills from the same supplier and invoice number.
+ */
+export function buildFallbackDuplicateKey(
+  supplierName: string,
+  invoiceNumber: string,
+  family: DocumentFamily,
+): string {
+  const normInv = normaliseInvoiceNumber(invoiceNumber);
+  const normSupplier = supplierName
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]+/g, ' ')
+    .replace(/\b(PVT|PRIVATE|LTD|LIMITED|LLP|CO|COMPANY|M\/S|MS)\b/g, ' ')
+    .replace(/\s+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  const bucket = family === 'credit_note' || family === 'debit_note' ? family : 'bill';
+  return `${bucket}|NAME:${normSupplier || 'UNKNOWN'}|${normInv}`;
+}

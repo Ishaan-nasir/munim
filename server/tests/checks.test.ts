@@ -18,11 +18,17 @@ import {
 import { checkSupplierAnomaly } from '../src/checks/anomaly.js';
 import { checkArithmetic } from '../src/checks/arithmetic.js';
 import { renderDeterministicExplanation } from '../src/checks/deterministic-explain.js';
+import { checkInvoiceDateSanity, parseIndianDateUtcMs } from '../src/checks/dates.js';
 import {
   buildDuplicateKey,
+  buildFallbackDuplicateKey,
   normaliseInvoiceNumber,
 } from '../src/checks/duplicate-key.js';
+import { computeFinancialExposure } from '../src/checks/exposure.js';
+import { computeMsmeInterestPaise, computeTrappedGstPaise } from '../src/advisor/insights-engine.js';
+import { buildWorkspaceTreeIndex, walkTreeForQuery } from '../src/advisor/tree-index.js';
 import { checkGstRules } from '../src/checks/gst-rules.js';
+import { checkVendorGstinConsistency } from '../src/checks/gstin-registry.js';
 import {
   checkGstinValidity,
   computeGstinCheckDigit,
@@ -36,6 +42,11 @@ import {
 } from '../src/checks/money.js';
 import { verifyExplanationNumerals } from '../src/checks/numeral-guard.js';
 import { runAllVerificationChecks } from '../src/checks/run-checks.js';
+import {
+  buildDemoBaselineInvoices,
+  MemoryFileInvoiceStore,
+} from '../src/store/memory-file-store.js';
+import { detectCsvRegisterKind, parseCsvRows } from '../src/advisor/bulk-import.js';
 import type { ExtractedInvoice, TriageResult } from '../src/schemas/invoice.js';
 
 const VALID_DELHI_GSTIN = `07AABCS1429B1Z${computeGstinCheckDigit('07AABCS1429B1Z')}`;
@@ -256,5 +267,267 @@ describe('End-to-end verdict, numeralGuard & deterministic fallback explanation'
     ];
     expect(verifyExplanationNumerals(exp.en, corpus).ok).toBe(true);
     expect(verifyExplanationNumerals('Pay ₹9,99,999 immediately!', corpus).ok).toBe(false);
+  });
+
+  it('computes non-double-counted BigInt paise exposure and blocked/eligible ITC', () => {
+    const cleanOut = runAllVerificationChecks({
+      extracted: makeValidIntraInvoice(),
+      triage: CLEAN_TRIAGE,
+      duplicateMatch: null,
+      priorApprovedPaise: [],
+    });
+    expect(cleanOut.exposure.totalAtRiskPaise).toBe(0);
+    expect(cleanOut.exposure.eligibleItcPaise).toBe(756000);
+    expect(cleanOut.exposure.blockedItcPaise).toBe(0);
+
+    const badCheck = VALID_DELHI_GSTIN[14] === '3' ? '4' : '3';
+    const trapOut = runAllVerificationChecks({
+      extracted: makeValidIntraInvoice({ supplierGstin: VALID_DELHI_GSTIN.slice(0, 14) + badCheck }),
+      triage: CLEAN_TRIAGE,
+      duplicateMatch: {
+        existingInvoiceId: 'inv_prev_01',
+        existingInvoiceNumber: 'INV-2026-0418',
+        existingStatus: 'APPROVED',
+        existingDate: '2026-12-14',
+      },
+      priorApprovedPaise: [],
+    });
+    expect(trapOut.exposure.duplicateExposurePaise).toBe(4956000);
+    expect(trapOut.exposure.blockedItcPaise).toBe(756000);
+    expect(trapOut.exposure.totalAtRiskPaise).toBe(4956000);
+    expect(trapOut.exposure.eligibleItcPaise).toBe(0);
+
+    const customExp = computeFinancialExposure({
+      docFamily: 'gst_tax_invoice',
+      checks: [
+        { check: 'gstin_checksum', pass: false, severity: 'HIGH', detail: 'bad' },
+        { check: 'line_and_total_arithmetic', pass: false, severity: 'HIGH', detail: 'bad' },
+      ],
+      subtotalPaise: 1000000n,
+      taxTotalPaise: 180000n,
+      grandTotalPaise: 1280000n,
+    });
+    expect(customExp.blockedItcPaise).toBe(180000);
+    expect(customExp.overchargePaise).toBe(100000);
+    expect(customExp.totalAtRiskPaise).toBe(280000);
+  });
+
+  it('detects vendor-GSTIN conflicts across persistent workspace history (Layer 2)', () => {
+    const prior = [
+      {
+        id: 'inv_1',
+        workspaceId: 'ws',
+        sourceLabel: 's1',
+        contentSha256: 'h1',
+        duplicateKey: 'k1',
+        docFamily: 'gst_tax_invoice' as const,
+        status: 'APPROVED' as const,
+        supplierName: 'Shree Balaji Traders',
+        supplierGstin: VALID_DELHI_GSTIN,
+        buyerGstin: VALID_MH_BUYER,
+        invoiceNumberRaw: 'INV-101',
+        invoiceNumberNorm: 'inv101',
+        invoiceDate: '2026-12-10',
+        grandTotalPaise: 4956000,
+        grandTotalFormatted: '₹49,560',
+        extracted: makeValidIntraInvoice(),
+        triage: CLEAN_TRIAGE,
+        extractionMeta: { modelUsed: 'gemini-4-hydrogen', escalated: false, durationMs: 10 },
+        checks: [],
+        verdict: { tier: 'LOW' as const, score: 0, failedHighCount: 0, failedMediumCount: 0, summary: 'ok' },
+        explanation: { hi: 'ok', en: 'ok', source: 'deterministic_fallback' as const },
+        createdAt: '2026-12-10T00:00:00Z',
+      },
+    ];
+
+    const conflict = checkVendorGstinConsistency('Shree Balaji Traders', VALID_MH_BUYER, prior);
+    expect(conflict).not.toBeNull();
+    expect(conflict?.pass).toBe(false);
+    expect(conflict?.severity).toBe('HIGH');
+    expect(conflict?.meta?.status).toBe('VENDOR_GSTIN_CHANGED');
+  });
+
+  it('validates Indian date formats, MSMED s.16 compound interest, and 5-branch vectorless tree recall', () => {
+    expect(parseIndianDateUtcMs('14-Dec-26')).not.toBeNull();
+    expect(parseIndianDateUtcMs('04/08/2026 03:05 PM [26Kms]')).not.toBeNull();
+
+    const preGst = checkInvoiceDateSanity('2016-05-01', 'gst_tax_invoice');
+    expect(preGst.pass).toBe(false);
+    expect(preGst.severity).toBe('HIGH');
+
+    const msmeInterest = computeMsmeInterestPaise(6_850_000n, 18);
+    expect(msmeInterest).toBe(68406n);
+
+    const trapped = computeTrappedGstPaise(6_850_000n);
+    expect(trapped).toBe(1_044_915n);
+
+    const tree = buildWorkspaceTreeIndex(
+      [],
+      [],
+      [],
+      [
+        {
+          id: 'b_1',
+          workspaceId: 'ws',
+          text: 'Review ceiling ₹25,000 before releasing payout',
+          category: 'rule',
+          createdAt: '2026-12-10T00:00:00Z',
+        },
+      ],
+      [
+        {
+          id: 'c_1',
+          workspaceId: 'ws',
+          title: 'Sharma Hardware Overdue Follow-Up',
+          starred: true,
+          summaryNote: 'Discussed ₹68,500 overdue invoice SAL/26-27/088',
+          messages: [],
+          createdAt: '2026-12-16T00:00:00Z',
+          updatedAt: '2026-12-16T00:00:00Z',
+        },
+      ],
+    );
+    expect(tree.branchCounts.companyBrain).toBe(1);
+    expect(tree.branchCounts.pastChats).toBe(1);
+    const walked = walkTreeForQuery(tree, 'What did we discuss in previous chat about Sharma?');
+    expect(walked[0]?.branch).toBe('past_chats');
+  });
+
+  it('enforces date-aware GST 2.0 slabs (effective 22 Sep 2025) and Place of Supply precedence', () => {
+    // Pre-reform date (21 Sep 2025): 12% and 28% valid; 40% invalid
+    const pre12 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-21',
+      gstRatePct: '12%',
+      cgstAmount: '2,520.00',
+      sgstAmount: '2,520.00',
+      taxTotal: '5,040.00',
+      grandTotal: '47,040.00',
+    });
+    expect(checkGstRules(pre12, 'gst_tax_invoice', 4200000n, 504000n).pass).toBe(true);
+
+    const pre40 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-21',
+      gstRatePct: '40%',
+      cgstAmount: '8,400.00',
+      sgstAmount: '8,400.00',
+      taxTotal: '16,800.00',
+      grandTotal: '58,800.00',
+    });
+    expect(checkGstRules(pre40, 'gst_tax_invoice', 4200000n, 1680000n).pass).toBe(false);
+
+    // Post-reform GST 2.0 date (22 Sep 2025 and Dec 2026): 18% and 40% valid; 12% and 28% rejected
+    const post40 = makeValidIntraInvoice({
+      invoiceDate: '2025-09-22',
+      gstRatePct: '40%',
+      cgstAmount: '8,400.00',
+      sgstAmount: '8,400.00',
+      taxTotal: '16,800.00',
+      grandTotal: '58,800.00',
+    });
+    expect(checkGstRules(post40, 'gst_tax_invoice', 4200000n, 1680000n).pass).toBe(true);
+
+    const post12 = makeValidIntraInvoice({
+      invoiceDate: '2026-12-18',
+      gstRatePct: '12%',
+      cgstAmount: '2,520.00',
+      sgstAmount: '2,520.00',
+      taxTotal: '5,040.00',
+      grandTotal: '47,040.00',
+    });
+    const post12Res = checkGstRules(post12, 'gst_tax_invoice', 4200000n, 504000n);
+    expect(post12Res.pass).toBe(false);
+    expect(post12Res.detail).toContain('from 22 Sep 2025');
+
+    // Place of Supply precedence: Delhi supplier (07), Delhi buyer GSTIN (07),
+    // but Place of Supply is Maharashtra (27) -> must charge IGST, not CGST+SGST.
+    const posOverridesBuyerCgst = makeValidIntraInvoice({
+      buyerGstin: VALID_DELHI_BUYER,
+      placeOfSupply: 'Maharashtra (27)',
+    });
+    const posWrong = checkGstRules(posOverridesBuyerCgst, 'gst_tax_invoice', 4200000n, 756000n);
+    expect(posWrong.pass).toBe(false);
+    expect(posWrong.detail).toContain('Inter-state supply (state 07 -> 27)');
+
+    const posOverridesBuyerIgst = makeValidIntraInvoice({
+      buyerGstin: VALID_DELHI_BUYER,
+      placeOfSupply: 'Maharashtra (27)',
+      cgstAmount: '0',
+      sgstAmount: '0',
+      igstAmount: '7,560.00',
+    });
+    expect(checkGstRules(posOverridesBuyerIgst, 'gst_tax_invoice', 4200000n, 756000n).pass).toBe(true);
+
+    // Fallback to buyer GSTIN state when Place of Supply is absent
+    const noPosInter = makeValidIntraInvoice({
+      buyerGstin: VALID_MH_BUYER,
+      placeOfSupply: '',
+      cgstAmount: '0',
+      sgstAmount: '0',
+      igstAmount: '7,560.00',
+    });
+    expect(checkGstRules(noPosInter, 'gst_tax_invoice', 4200000n, 756000n).pass).toBe(true);
+  });
+
+  it('produces seed baseline records whose GSTINs, check lists, and verdicts match runAllVerificationChecks (B1/B3)', () => {
+    const seeds = buildDemoBaselineInvoices('demo-smb-01');
+    expect(seeds.length).toBe(4);
+
+    // Chronological order for historical totals parity
+    const chrono = [...seeds].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (let i = 0; i < chrono.length; i += 1) {
+      const rec = chrono[i]!;
+      expect(isValidGstinChecksum(rec.supplierGstin)).toBe(true);
+      expect(rec.checks.length).toBeGreaterThanOrEqual(8);
+
+      const priorApprovedPaise = chrono
+        .slice(0, i)
+        .filter((p) => p.supplierGstin === rec.supplierGstin)
+        .map((p) => BigInt(p.grandTotalPaise));
+
+      const rerun = runAllVerificationChecks({
+        extracted: rec.extracted,
+        triage: rec.triage,
+        duplicateMatch: null,
+        priorApprovedPaise,
+      });
+
+      expect(rec.verdict.tier).toBe(rerun.verdict.tier);
+      expect(rec.verdict.score).toBe(rerun.verdict.score);
+      expect(rec.checks.map((c) => ({ check: c.check, pass: c.pass, severity: c.severity }))).toEqual(
+        rerun.checks.map((c) => ({ check: c.check, pass: c.pass, severity: c.severity })),
+      );
+    }
+  });
+
+  it('catches duplicate invoice via fallback supplier-name key even when GSTIN check digit is tampered', async () => {
+    const store = new MemoryFileInvoiceStore(null);
+    await store.seedDemoBaseline('demo-smb-01', true);
+
+    const primaryKey = buildDuplicateKey(
+      '07AABCS1429B1Z3',
+      'Shree Balaji Traders',
+      'INV-2026-0418',
+      'gst_tax_invoice',
+    );
+    const fallbackKey = buildFallbackDuplicateKey(
+      'Shree Balaji Traders',
+      'INV-2026-0418',
+      'gst_tax_invoice',
+    );
+    const match = await store.findDuplicate('demo-smb-01', primaryKey, fallbackKey);
+    expect(match).not.toBeNull();
+    expect(match?.existingInvoiceId).toBe('inv_seed_demo-smb-01_balaji_0418');
+  });
+
+  it('parses RFC-4180 quoted CSV registers and detects payables, receivables, and gst filings headers', () => {
+    const csv = '\uFEFF"Supplier Name",GSTIN,Invoice No,Date,"Grand Total"\n"Om Cables, Pvt Ltd",07AABCS1429B1ZW,INV-90,18-12-2026,"₹11,800.00"';
+    const rows = parseCsvRows(csv);
+    expect(rows.length).toBe(2);
+    expect(rows[1]![0]).toBe('Om Cables, Pvt Ltd');
+    expect(rows[1]![4]).toBe('₹11,800.00');
+
+    expect(detectCsvRegisterKind(rows[0]!)).toBe('payables');
+    expect(detectCsvRegisterKind(['Customer Name', 'Invoice No', 'Due Date', 'Receivable Amount'])).toBe('receivables');
+    expect(detectCsvRegisterKind(['Return Type', 'Period', 'ARN', 'Output Tax', 'Status'])).toBe('gst_filings');
   });
 });

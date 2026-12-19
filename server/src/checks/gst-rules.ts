@@ -1,14 +1,21 @@
 /**
  * Feature: GST Slab & Intra/Inter-State Tax Split Rules (`checks/gst-rules.ts`)
  * Use Cases:
- * - Validates GST percentages against Indian GST slabs `{0, 0.25, 3, 5, 12, 18, 28}%`.
- * - Compares supplier GSTIN state code against buyer GSTIN state code / Place of Supply to
- *   enforce intra-state (`CGST == SGST`, `IGST == 0`) vs. inter-state (`IGST > 0`, `CGST == SGST == 0`).
+ * - Date-aware Indian GST slab validation:
+ *   - Pre-22 Sep 2025: {0, 0.25, 3, 5, 12, 18, 28}%
+ *   - From 22 Sep 2025 (GST 2.0 / CBIC Notification No. 09/2025): {0, 0.25, 3, 5, 18, 40}%
+ * - Uses Place of Supply first (IGST Act Sec 7/8), falling back to buyer GSTIN state code only when missing.
  * - Verifies `taxTotal ≈ subtotal × gstRate` in pure `BigInt` paise.
  */
 import { logCall } from '../config/logger.js';
-import { PERMITTED_GST_SLABS_BP, TAX_TOLERANCE_PAISE } from '../config/models.js';
+import {
+  GST_2_REFORM_UTC_MS,
+  POST_REFORM_GST_SLABS_BP,
+  PRE_REFORM_GST_SLABS_BP,
+  TAX_TOLERANCE_PAISE,
+} from '../config/models.js';
 import type { CheckResult, DocumentFamily, ExtractedInvoice } from '../schemas/invoice.js';
+import { parseIndianDateUtcMs } from './dates.js';
 import {
   absBigInt,
   formatPaiseINR,
@@ -52,6 +59,7 @@ export function checkGstRules(
   docFamily: DocumentFamily,
   subtotalPaise: bigint | null,
   taxTotalPaise: bigint,
+  homeStateCode?: string,
 ): CheckResult {
   logCall('checkGstRules', {
     invoiceNumber: invoice.invoiceNumber,
@@ -70,7 +78,14 @@ export function checkGstRules(
 
   const issues: string[] = [];
 
-  // 1. Validate rates (header and per-line)
+  // 1. Validate rates (date-aware for 22 Sep 2025 GST 2.0 reform)
+  const parsedDateMs = parseIndianDateUtcMs(invoice.invoiceDate ?? '');
+  const isPreReform = parsedDateMs !== null && parsedDateMs < GST_2_REFORM_UTC_MS;
+  const activeSlabs = isPreReform ? PRE_REFORM_GST_SLABS_BP : POST_REFORM_GST_SLABS_BP;
+  const slabLabel = isPreReform
+    ? '{0, 0.25, 3, 5, 12, 18, 28}% (pre-22 Sep 2025)'
+    : '{0, 0.25, 3, 5, 18, 40}% (from 22 Sep 2025)';
+
   const rateCandidates: string[] = [];
   if (invoice.gstRatePct) rateCandidates.push(invoice.gstRatePct);
   for (const line of invoice.lineItems) {
@@ -84,9 +99,9 @@ export function checkGstRules(
       issues.push(`Unreadable GST rate "${rawRate}"`);
       continue;
     }
-    if (!PERMITTED_GST_SLABS_BP.has(parsed.value)) {
+    if (!activeSlabs.has(parsed.value)) {
       const pctStr = (Number(parsed.value) / 100).toString();
-      issues.push(`GST rate ${pctStr}% is not in permitted Indian GST slabs {0, 0.25, 3, 5, 12, 18, 28}%`);
+      issues.push(`GST rate ${pctStr}% is not in permitted Indian GST slabs ${slabLabel}`);
     } else if (primaryRateBp === null) {
       primaryRateBp = parsed.value;
     }
@@ -107,10 +122,13 @@ export function checkGstRules(
     issues.push('Invoice charges both CGST/SGST and IGST simultaneously');
   }
 
+  // Place of Supply determines intra vs inter-state under IGST Act Sec 7/8;
+  // fall back to buyer GSTIN state code, then workspace configured Home State if absent.
   const supplierState = (invoice.supplierGstin ?? '').trim().slice(0, 2);
   const buyerState =
-    (invoice.buyerGstin ?? '').trim().slice(0, 2) ||
     resolvePlaceOfSupplyStateCode(invoice.placeOfSupply) ||
+    (invoice.buyerGstin ?? '').trim().slice(0, 2) ||
+    (homeStateCode ?? '').trim().slice(0, 2) ||
     '';
 
   if (/^\d{2}$/.test(supplierState) && /^\d{2}$/.test(buyerState) && taxTotalPaise > 0n) {

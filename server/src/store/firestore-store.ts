@@ -9,6 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Firestore } from '@google-cloud/firestore';
+import { buildFallbackDuplicateKey } from '../checks/duplicate-key.js';
 import type { DuplicateLookupMatch } from '../checks/run-checks.js';
 import { getEnv } from '../config/env.js';
 import { logCall, logWarn } from '../config/logger.js';
@@ -103,7 +104,11 @@ export class FirestoreInvoiceStore implements InvoiceStore {
     }
   }
 
-  async findDuplicate(workspaceId: string, duplicateKey: string): Promise<DuplicateLookupMatch | null> {
+  async findDuplicate(
+    workspaceId: string,
+    duplicateKey: string,
+    fallbackDuplicateKey?: string,
+  ): Promise<DuplicateLookupMatch | null> {
     try {
       const snap = await this.db
         .collection(INVOICES_COL)
@@ -114,6 +119,29 @@ export class FirestoreInvoiceStore implements InvoiceStore {
       for (const doc of snap.docs) {
         const rec = doc.data() as InvoiceRecord;
         if (rec.status === 'APPROVED' || rec.status === 'PENDING_APPROVAL') {
+          return {
+            existingInvoiceId: rec.id,
+            existingInvoiceNumber: rec.invoiceNumberRaw,
+            existingStatus: rec.status,
+            existingDate: rec.invoiceDate || rec.createdAt.slice(0, 10),
+          };
+        }
+      }
+      if (!fallbackDuplicateKey) return null;
+
+      // Secondary supplier-name + invoice-number scan catches tampered GSTIN check-digit duplicates
+      const wsSnap = await this.db
+        .collection(INVOICES_COL)
+        .where('workspaceId', '==', workspaceId)
+        .limit(150)
+        .get();
+      for (const doc of wsSnap.docs) {
+        const rec = doc.data() as InvoiceRecord;
+        if (
+          (rec.status === 'APPROVED' || rec.status === 'PENDING_APPROVAL') &&
+          buildFallbackDuplicateKey(rec.supplierName, rec.invoiceNumberRaw, rec.docFamily) ===
+            fallbackDuplicateKey
+        ) {
           return {
             existingInvoiceId: rec.id,
             existingInvoiceNumber: rec.invoiceNumberRaw,
@@ -133,8 +161,11 @@ export class FirestoreInvoiceStore implements InvoiceStore {
       for (const doc of snap.docs) {
         const rec = doc.data() as InvoiceRecord;
         if (
-          rec.duplicateKey === duplicateKey &&
-          (rec.status === 'APPROVED' || rec.status === 'PENDING_APPROVAL')
+          (rec.status === 'APPROVED' || rec.status === 'PENDING_APPROVAL') &&
+          (rec.duplicateKey === duplicateKey ||
+            (Boolean(fallbackDuplicateKey) &&
+              buildFallbackDuplicateKey(rec.supplierName, rec.invoiceNumberRaw, rec.docFamily) ===
+                fallbackDuplicateKey))
         ) {
           return {
             existingInvoiceId: rec.id,
@@ -261,7 +292,12 @@ export class FirestoreInvoiceStore implements InvoiceStore {
     return { invoice: updated, auditEvent };
   }
 
-  async voidInvoice(workspaceId: string, invoiceId: string, reason: string): Promise<DecisionOutput> {
+  async voidInvoice(
+    workspaceId: string,
+    invoiceId: string,
+    reason: string,
+    actorLabel?: string,
+  ): Promise<DecisionOutput> {
     const invRef = this.db.collection(INVOICES_COL).doc(invoiceId);
     const now = new Date().toISOString();
     const auditEvent: AuditEvent = {
@@ -270,7 +306,7 @@ export class FirestoreInvoiceStore implements InvoiceStore {
       invoiceId,
       action: 'INVOICE_VOIDED',
       actor: 'owner',
-      metadata: { reason },
+      metadata: { reason, actorLabel: actorLabel || 'owner' },
       createdAt: now,
     };
     const evtRef = this.db.collection(AUDIT_COL).doc(auditEvent.id);
@@ -301,6 +337,18 @@ export class FirestoreInvoiceStore implements InvoiceStore {
 
   async recordAuditEvent(event: AuditEvent): Promise<void> {
     await this.db.collection(AUDIT_COL).doc(event.id).set(stripUndefined(event));
+  }
+
+  async listAuditEvents(workspaceId: string, limit = 50): Promise<AuditEvent[]> {
+    const snap = await this.db
+      .collection(AUDIT_COL)
+      .where('workspaceId', '==', workspaceId)
+      .limit(limit * 2)
+      .get();
+    return snap.docs
+      .map((d) => d.data() as AuditEvent)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
   }
 
   async seedDemoBaseline(workspaceId: string, reset: boolean): Promise<{ seededCount: number }> {
