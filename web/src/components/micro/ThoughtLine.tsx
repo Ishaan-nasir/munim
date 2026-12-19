@@ -44,6 +44,8 @@ export function ThoughtLine({
         glyph={
           <RBLatticeLoader
             label=""
+            doneLabel=""
+            errorLabel=""
             showTimer={false}
             status={running ? 'working' : 'done'}
             cellSize={3.5}

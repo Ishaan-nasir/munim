@@ -65,7 +65,7 @@ export function FuseButton({
     }
   };
 
-  const widthCls = compact ? 'w-[126px]' : 'w-[168px]';
+  const widthCls = compact ? 'w-[126px]' : 'w-[164px]';
 
   return (
     <div className={`inline-flex shrink-0 items-center justify-start ${widthCls} ${className}`}>
@@ -75,16 +75,16 @@ export function FuseButton({
         doneLabel="Dispatched"
         icon={<Send className="h-3.5 w-3.5" />}
         size="sm"
-        radius={999}
-        fuse="outline"
-        fuseThickness={2}
+        radius={13}
+        fuse="timer"
+        fuseThickness={1.8}
         undoWindow={fuseDurationMs}
         commitOn="fuseEnd"
         settle="stay"
         pauseOnHover={false}
         background="#0F3321"
         color="#F5F7F5"
-        fuseColor="#6EE7B7"
+        fuseColor="#F5F7F5"
         onPhaseChange={handlePhase}
         onUndo={handleUndo}
         onCommit={handleCommit}

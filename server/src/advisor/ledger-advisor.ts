@@ -1393,7 +1393,7 @@ CRITICAL OPERATING RULES:
           input: `Owner message: "${question}"\n\nWorkspace Directory & Context:\n${JSON.stringify(workspaceDirectory)}`,
           tools: ADVISOR_AGENT_TOOLS as never,
           generation_config: {
-            thinking_level: THINKING_LEVELS.explain,
+            thinking_level: 'minimal',
             max_output_tokens: 1400,
           },
           store: true,
@@ -1436,7 +1436,7 @@ CRITICAL OPERATING RULES:
             tools: ADVISOR_AGENT_TOOLS as never,
             input: fnResults as never,
             generation_config: {
-              thinking_level: THINKING_LEVELS.explain,
+              thinking_level: 'minimal',
               max_output_tokens: 1400,
             },
             store: true,

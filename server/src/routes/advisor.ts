@@ -268,8 +268,8 @@ export function buildAdvisorRouter(): Router {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
-    // Paced SSE queue so ThoughtLine + LatticeLoader visibly ticks through each real milestone (~520ms/step)
-    const STEP_MIN_GAP_MS = 520;
+    // Paced SSE queue (~260ms/step) so ThoughtLine ticks visibly without dragging latency
+    const STEP_MIN_GAP_MS = 260;
     let lastStepSentAt = 0;
     let stepChain: Promise<void> = Promise.resolve();
     const queuePacedStep = (step: { label: string; detail?: string }) => {

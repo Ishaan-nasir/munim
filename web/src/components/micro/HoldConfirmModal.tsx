@@ -60,10 +60,10 @@ export function HoldConfirmModal({
           <div className="w-full">
             <RBHoldButton
               size="lg"
-              radius={999}
-              fillDirection="up"
+              radius={14}
+              fillDirection="right"
               wave
-              waveAmplitude={7}
+              waveAmplitude={6}
               glow
               holdTime={1200}
               releaseTime={260}
@@ -87,7 +87,7 @@ export function HoldConfirmModal({
           <button
             type="button"
             onClick={onClose}
-            className="munim-press w-full rounded-full border border-[#111714]/10 bg-[#F2F1EC] py-3 text-sm font-semibold text-[#111714] hover:bg-[#E7E4DC]"
+            className="munim-press w-full rounded-[14px] border border-[#111714]/10 bg-[#F2F1EC] py-3 text-sm font-semibold text-[#111714] hover:bg-[#E7E4DC]"
           >
             {cancelLabel}
           </button>

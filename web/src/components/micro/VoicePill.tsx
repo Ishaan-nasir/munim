@@ -1,7 +1,7 @@
 /**
  * Feature: Dictation Wrapper around Verbatim ReactBits VoicePill (`components/micro/VoicePill.tsx`)
- * Uses the exact `reactbits.dev/micro/voice-pill` swelling capsule with live equalizer bars,
- * timer, and slide-to-cancel, paired with `MediaRecorder` -> `POST /api/voice/transcribe`.
+ * Renders the exact `reactbits.dev/micro/voice-pill` swelling capsule with live equalizer bars and
+ * timer (`slideToCancel={false}` so `< Cancel` never collides with waveform/timer).
  */
 import { Loader2 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -14,6 +14,8 @@ interface VoicePillProps {
   onError?: (msg: string) => void;
   onActiveChange?: (active: boolean) => void;
   isDark?: boolean;
+  size?: number;
+  reach?: number;
 }
 
 export function VoicePill({
@@ -22,9 +24,10 @@ export function VoicePill({
   onError,
   onActiveChange,
   isDark = false,
+  size = 38,
+  reach = 190,
 }: VoicePillProps) {
   const [transcribing, setTranscribing] = useState(false);
-  const [listening, setListening] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -37,7 +40,6 @@ export function VoicePill({
 
   const handleStart = () => {
     cancelledRef.current = false;
-    setListening(true);
     onActiveChange?.(true);
     void (async () => {
       try {
@@ -50,7 +52,6 @@ export function VoicePill({
         };
         rec.onstop = async () => {
           stopTracks();
-          setListening(false);
           onActiveChange?.(false);
           if (cancelledRef.current) {
             onCancel?.();
@@ -79,7 +80,6 @@ export function VoicePill({
         recRef.current = rec;
         rec.start();
       } catch (err) {
-        setListening(false);
         onActiveChange?.(false);
         onError?.(err instanceof Error ? err.message : 'Microphone permission denied.');
         onCancel?.();
@@ -93,7 +93,6 @@ export function VoicePill({
       recRef.current.stop();
     } else {
       stopTracks();
-      setListening(false);
       onActiveChange?.(false);
       if (cancelledRef.current) onCancel?.();
     }
@@ -109,14 +108,14 @@ export function VoicePill({
 
   return (
     <RBVoicePill
-      size={36}
+      size={size}
       shape="pill"
       mode="toggle"
       reactive="mic"
       showTime
       waveform
-      slideToCancel={listening}
-      reach={96}
+      slideToCancel={false}
+      reach={reach}
       background={isDark ? '#1e3c2d' : '#dde8e0'}
       iconColor={isDark ? '#dcebe2' : '#0F3321'}
       accentColor={isDark ? '#6ee7b7' : '#0F3321'}

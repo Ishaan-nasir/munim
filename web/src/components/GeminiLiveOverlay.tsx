@@ -178,13 +178,14 @@ export function GeminiLiveOverlay({
     <div
       className="munim-sheet-rise fixed inset-0 z-[90] flex flex-col overflow-hidden text-[#F5F7F5]"
       style={{
-        background: isDark
-          ? 'radial-gradient(circle at 50% 82%, rgba(212, 232, 180, 0.24) 0%, rgba(17, 29, 22, 0.72) 34%, #060907 72%)'
-          : 'radial-gradient(circle at 50% 82%, rgba(226, 238, 212, 0.34) 0%, rgba(47, 68, 56, 0.85) 38%, #223128 78%)',
+        backgroundColor: isDark ? '#060907' : '#1B2921',
+        backgroundImage: isDark
+          ? 'radial-gradient(circle at 50% 80%, #16261D 0%, #0A120D 42%, #060907 78%)'
+          : 'radial-gradient(circle at 50% 80%, #344D3E 0%, #24362C 45%, #1B2921 82%)',
       }}
     >
-      {/* Minimal Top Bar (Image 3 rhythm) */}
-      <div className="relative z-10 flex items-center justify-between px-4 pt-5 pb-2 sm:px-6">
+      {/* Minimal Top Bar */}
+      <div className="relative z-10 flex shrink-0 items-center justify-between px-4 pt-5 pb-3 sm:px-6">
         <button
           type="button"
           onClick={() => void onEndCall()}
@@ -249,13 +250,19 @@ export function GeminiLiveOverlay({
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-lg text-center">
+          <div className="munim-scroll mx-auto max-h-[34dvh] w-full max-w-lg overflow-y-auto px-2 text-center">
             {latestOwner && latestMunim && (
-              <p className="mb-4 text-xs font-medium text-white/55">
-                “{latestOwner.text.slice(0, 90)}”
+              <p className="mb-3 truncate text-xs font-medium text-white/60">
+                “{latestOwner.text.slice(0, 72)}”
               </p>
             )}
-            <h2 className="text-[28px] leading-[1.24] tracking-tight text-white sm:text-[36px]">
+            <h2
+              className={`tracking-tight text-white ${
+                stagePhrase.length > 95
+                  ? 'text-[19px] leading-[1.35] sm:text-[24px]'
+                  : 'text-[24px] leading-[1.28] sm:text-[32px]'
+              }`}
+            >
               <span className="font-display font-semibold">{captionParts.head}</span>
               {captionParts.tail && (
                 <>
@@ -332,17 +339,17 @@ export function GeminiLiveOverlay({
         )}
       </div>
 
-      {/* Bottom Eclipse Glowing Voice Sphere (Image-4 blueprint) + Compact Action Fuse */}
+      {/* Bottom Eclipse Glowing Voice Sphere + Compact Action Fuse */}
       <div
-        className="relative z-10 flex flex-col items-center gap-4 px-4 pb-8 pt-2"
-        style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom))' }}
+        className="relative z-10 flex shrink-0 flex-col items-center gap-3 px-4 pb-7 pt-1 sm:gap-4 sm:pb-8"
+        style={{ paddingBottom: 'max(1.75rem, env(safe-area-inset-bottom))' }}
       >
         {/* Eclipse Obsidian Core + Orbiting Luminous Emerald-Sage Crescent Rim */}
-        <div className="relative flex h-40 w-40 items-center justify-center">
+        <div className="relative flex h-32 w-32 items-center justify-center sm:h-40 sm:w-40">
           {/* Outer atmospheric halo */}
           <span
             aria-hidden="true"
-            className="absolute h-36 w-36 rounded-full blur-2xl transition-transform duration-150"
+            className="absolute h-28 w-28 rounded-full blur-2xl transition-transform duration-150 sm:h-36 sm:w-36"
             style={{
               transform: `scale(${coreScale * 1.08})`,
               background: isDark
@@ -354,7 +361,7 @@ export function GeminiLiveOverlay({
           {/* Orbiting luminous eclipse crescent rim (scaled via wrapper so orbit keyframes never collide) */}
           <span
             aria-hidden="true"
-            className="absolute flex h-[116px] w-[116px] items-center justify-center transition-transform duration-150"
+            className="absolute flex h-[96px] w-[96px] items-center justify-center transition-transform duration-150 sm:h-[116px] sm:w-[116px]"
             style={{ transform: `scale(${coreScale})` }}
           >
             <span
@@ -373,7 +380,7 @@ export function GeminiLiveOverlay({
           {/* Dark obsidian inner sphere eclipse shadow */}
           <span
             aria-hidden="true"
-            className="relative h-[106px] w-[106px] rounded-full transition-transform duration-150"
+            className="relative h-[88px] w-[88px] rounded-full transition-transform duration-150 sm:h-[106px] sm:w-[106px]"
             style={{
               transform: `scale(${coreScale * 0.99})`,
               background: isDark

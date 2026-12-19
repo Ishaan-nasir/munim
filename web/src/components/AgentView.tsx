@@ -12,6 +12,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSearch,
+  FileSpreadsheet,
   FolderOpen,
   Mail,
   Menu,
@@ -19,7 +20,7 @@ import {
   Plus,
   ReceiptIndianRupee,
   Send,
-  Sparkles,
+  ShieldAlert,
   SquarePen,
   Upload,
   X,
@@ -54,14 +55,17 @@ const HOME_SUGGESTIONS = [
   {
     label: "Who hasn't paid their bills yet?",
     prompt: "Who hasn't paid their bills yet? Draft a reminder for the most overdue party.",
+    icon: ReceiptIndianRupee,
   },
   {
     label: 'Is my Nov/Dec GST filed?',
     prompt: 'Is my Nov/Dec GST filed and how much ITC is at risk?',
+    icon: FileSpreadsheet,
   },
   {
     label: 'Show high-risk bills to hold',
     prompt: 'Show high-risk supplier bills I should hold before paying.',
+    icon: ShieldAlert,
   },
 ];
 
@@ -169,6 +173,7 @@ export function AgentView({
   const [draftInput, setDraftInput] = useState('');
   const [customAnswer, setCustomAnswer] = useState('');
   const [qIndex, setQIndex] = useState(0);
+  const [collectedAnswers, setCollectedAnswers] = useState<Record<number, string>>({});
   const [dictating, setDictating] = useState(false);
   const [dictationErr, setDictationErr] = useState<string | null>(null);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
@@ -197,7 +202,44 @@ export function AgentView({
   useEffect(() => {
     setQIndex(0);
     setCustomAnswer('');
+    setCollectedAnswers({});
   }, [questionList.length, questionList[0]?.question]);
+
+  const handleQuestionAnswer = (answerLabel: string, answerPrompt: string) => {
+    const nextMap = { ...collectedAnswers, [qIndex]: answerPrompt };
+    setCollectedAnswers(nextMap);
+    setCustomAnswer('');
+    if (questionList.length > 1 && qIndex < questionList.length - 1) {
+      setQIndex((i) => i + 1);
+      return;
+    }
+    const combined =
+      questionList.length > 1
+        ? questionList
+            .map((q, idx) => (nextMap[idx] ? `${idx + 1}. ${q.question} → ${nextMap[idx]}` : null))
+            .filter(Boolean)
+            .join('\n')
+        : answerPrompt || answerLabel;
+    setCollectedAnswers({});
+    onDismissClarifying?.();
+    if (combined.trim()) void handleSubmit(combined);
+  };
+
+  const handleQuestionSkip = () => {
+    setCustomAnswer('');
+    if (questionList.length > 1 && qIndex < questionList.length - 1) {
+      setQIndex((i) => i + 1);
+      return;
+    }
+    const priorEntries = questionList
+      .map((q, idx) => (collectedAnswers[idx] ? `${idx + 1}. ${q.question} → ${collectedAnswers[idx]}` : null))
+      .filter(Boolean);
+    setCollectedAnswers({});
+    onDismissClarifying?.();
+    if (priorEntries.length > 0) {
+      void handleSubmit(priorEntries.join('\n'));
+    }
+  };
 
   const currentVoice =
     VOICE_OPTIONS.find((v) => v.id === voiceId) ?? VOICE_OPTIONS[0];
@@ -453,22 +495,25 @@ export function AgentView({
                   Suggestions
                 </p>
                 <div className="space-y-2">
-                  {HOME_SUGGESTIONS.map((s) => (
-                    <button
-                      key={s.label}
-                      type="button"
-                      onClick={() => void handleSubmit(s.prompt)}
-                      className="munim-glass-heavy munim-press flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#161B17]"
-                    >
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#15803D]/12 text-[#15803D]">
-                          <Sparkles className="h-3.5 w-3.5" />
+                  {HOME_SUGGESTIONS.map((s) => {
+                    const Icon = s.icon;
+                    return (
+                      <button
+                        key={s.label}
+                        type="button"
+                        onClick={() => void handleSubmit(s.prompt)}
+                        className="munim-glass-heavy munim-press flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#161B17]"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#15803D]/12 text-[#15803D]">
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="truncate">{s.label}</span>
                         </span>
-                        <span className="truncate">{s.label}</span>
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6B6559]" />
-                    </button>
-                  ))}
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6B6559]" />
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -652,14 +697,16 @@ export function AgentView({
         </div>
       </div>
 
-      {/* Verbatim WebGL2 Action-Reactive Antigravity Field + Docked Cards + Heavier Frosted Bar */}
+      {/* Verbatim WebGL2 Oval Antigravity Ring framed around/above typing bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        <AntigravityField
-          active={isVoiceLive || loading || thoughtRunning || dictating}
-          pulseKey={pulseKey}
-          theme={theme}
-          className="h-64 sm:h-72"
-        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-[56px] mx-auto max-w-2xl px-1 lg:bottom-2">
+          <AntigravityField
+            active={isVoiceLive || loading || thoughtRunning || dictating}
+            pulseKey={pulseKey}
+            theme={theme}
+            className="h-52 sm:h-60"
+          />
+        </div>
 
         {/* Soft bottom fade scrim */}
         <div
@@ -730,24 +777,30 @@ export function AgentView({
               </div>
 
               <div className="divide-y divide-[#111714]/[0.06] border-t border-[#111714]/[0.06]">
-                {activeQuestion.options.slice(0, 4).map((opt, idx) => (
-                  <button
-                    key={`${opt.label}_${idx}`}
-                    type="button"
-                    onClick={() => {
-                      if (qIndex < questionList.length - 1) {
-                        setQIndex((i) => i + 1);
-                      }
-                      void handleSubmit(opt.prompt);
-                    }}
-                    className="flex w-full items-center gap-3 py-2.5 text-left text-[12.5px] font-medium text-[#111714] transition-colors hover:text-[#15803D]"
-                  >
-                    <span className="font-num flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111714]/[0.06] text-[11px] font-bold text-[#5D574C]">
-                      {idx + 1}
-                    </span>
-                    <span className="min-w-0 flex-1">{opt.label}</span>
-                  </button>
-                ))}
+                {activeQuestion.options.slice(0, 4).map((opt, idx) => {
+                  const chosen = collectedAnswers[qIndex] === opt.prompt;
+                  return (
+                    <button
+                      key={`${opt.label}_${idx}`}
+                      type="button"
+                      onClick={() => handleQuestionAnswer(opt.label, opt.prompt)}
+                      className={`flex w-full items-center gap-3 rounded-xl px-1 py-2.5 text-left text-[12.5px] font-medium transition-colors hover:text-[#15803D] ${
+                        chosen ? 'bg-[#E6F2EA] text-[#14532D]' : 'text-[#111714]'
+                      }`}
+                    >
+                      <span
+                        className={`font-num flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
+                          chosen
+                            ? 'bg-[#14532D] text-white'
+                            : 'bg-[#111714]/[0.06] text-[#5D574C]'
+                        }`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">{opt.label}</span>
+                    </button>
+                  );
+                })}
 
                 {/* Pencil "Something else" custom input row + Skip button */}
                 <div className="flex items-center gap-2.5 pt-2.5">
@@ -762,8 +815,7 @@ export function AgentView({
                       if (e.key === 'Enter' && customAnswer.trim()) {
                         e.preventDefault();
                         const val = customAnswer.trim();
-                        setCustomAnswer('');
-                        void handleSubmit(val);
+                        handleQuestionAnswer(val, val);
                       }
                     }}
                     placeholder="Something else"
@@ -772,10 +824,10 @@ export function AgentView({
                   {onDismissClarifying && (
                     <button
                       type="button"
-                      onClick={onDismissClarifying}
+                      onClick={handleQuestionSkip}
                       className="rounded-xl border border-[#111714]/12 bg-[#FAF9F6]/80 px-3 py-1 text-[11px] font-semibold text-[#111714] hover:bg-[#EAE1D0]"
                     >
-                      Skip
+                      {qIndex < questionList.length - 1 ? 'Skip' : 'Skip & send'}
                     </button>
                   )}
                 </div>
@@ -814,14 +866,22 @@ export function AgentView({
               }}
             />
 
-            <button
-              type="button"
-              onClick={() => setAttachMenuOpen((v) => !v)}
-              aria-label="Attach bill or run sample"
-              className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]/70"
-            >
-              <Plus className="h-5 w-5" />
-            </button>
+            {!dictating && (
+              <button
+                type="button"
+                onClick={() => setAttachMenuOpen((v) => !v)}
+                aria-label="Attach bill or run sample"
+                className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]/70"
+              >
+                <Plus className="h-5 w-5" />
+              </button>
+            )}
+
+            {dictating && (
+              <span className="pl-2 text-xs font-semibold text-[#15803D]">
+                Listening…
+              </span>
+            )}
 
             {attachMenuOpen && (
               <div className="munim-glass-heavy munim-modal-pop absolute bottom-16 left-0 z-40 w-64 rounded-2xl p-2 shadow-xl">
@@ -887,48 +947,59 @@ export function AgentView({
               </div>
             )}
 
-            <input
-              type="text"
-              value={draftInput}
-              onChange={(e) => setDraftInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  void handleSubmit();
-                }
-              }}
-              placeholder="Ask Munim in Hindi or English…"
-              className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
-            />
+            {!dictating ? (
+              <input
+                type="text"
+                value={draftInput}
+                onChange={(e) => setDraftInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSubmit();
+                  }
+                }}
+                placeholder="Ask Munim in Hindi or English…"
+                className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
+              />
+            ) : (
+              <div className="min-w-0 flex-1" />
+            )}
 
-            {/* Detached-at-Rest Cluster: Verbatim ReactBits VoicePill + Live Voice Orb -> Send morph */}
-            <div className="relative flex h-10 w-[96px] shrink-0 items-center justify-end">
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-end"
-                style={{ filter: hasDraft ? 'url(#munim-droplet-goo)' : 'none' }}
-              >
-                <span
-                  className="munim-droplet-move absolute right-[52px] h-9 w-9 rounded-full"
-                  style={{
-                    backgroundColor: isDark ? '#1e3c2d' : '#dde8e0',
-                    opacity: dictating ? 0 : 1,
-                    transform: hasDraft
-                      ? 'translate3d(52px, 0, 0) scale(0.55)'
-                      : 'translate3d(0, 0, 0) scale(1)',
-                  }}
-                />
-                <span
-                  className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
-                  style={{
-                    transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
-                  }}
-                />
-              </div>
+            {/* Detached-at-Rest Cluster: Verbatim ReactBits VoicePill transforms bar when active */}
+            <div
+              className={`relative flex h-10 shrink-0 items-center justify-end transition-all duration-200 ${
+                dictating ? 'w-auto' : 'w-[96px]'
+              }`}
+            >
+              {!dictating && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-end"
+                  style={{ filter: hasDraft ? 'url(#munim-droplet-goo)' : 'none' }}
+                >
+                  <span
+                    className="munim-droplet-move absolute right-[52px] h-9 w-9 rounded-full"
+                    style={{
+                      backgroundColor: isDark ? '#1e3c2d' : '#dde8e0',
+                      transform: hasDraft
+                        ? 'translate3d(52px, 0, 0) scale(0.55)'
+                        : 'translate3d(0, 0, 0) scale(1)',
+                    }}
+                  />
+                  <span
+                    className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
+                    style={{
+                      transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
+                    }}
+                  />
+                </div>
+              )}
 
-              {/* Verbatim ReactBits VoicePill (swells leftward with live EQ bars + timer + slide-to-cancel!) */}
+              {/* Verbatim ReactBits VoicePill — cleanly occupies bar when active (no overlapping text!) */}
               <div
-                className="munim-droplet-move absolute right-[52px] z-20 flex items-center justify-end"
+                className={`munim-droplet-move z-20 flex items-center justify-end ${
+                  dictating ? 'relative' : 'absolute right-[52px]'
+                }`}
                 style={{
                   transform: hasDraft
                     ? 'translate3d(44px, 0, 0) scale(0.45)'
@@ -939,6 +1010,8 @@ export function AgentView({
               >
                 <VoicePill
                   isDark={isDark}
+                  size={dictating ? 38 : 36}
+                  reach={dictating ? 156 : 120}
                   onActiveChange={(active) => {
                     setDictating(active);
                     if (active) triggerPulse();
@@ -954,42 +1027,44 @@ export function AgentView({
                 />
               </div>
 
-              {/* Live Voice Orb OR Send Button */}
-              <button
-                type="button"
-                disabled={loading && hasDraft}
-                onClick={() => {
-                  triggerPulse();
-                  if (hasDraft) void handleSubmit();
-                  else void onToggleLiveVoice();
-                }}
-                aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
-                title={hasDraft ? 'Send message' : 'Open Live Voice Mode'}
-                className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
-              >
-                <span
-                  className="munim-droplet-icon absolute flex items-center justify-center"
-                  style={{
-                    opacity: hasDraft ? 0 : 1,
-                    transform: hasDraft
-                      ? 'rotate(90deg) scale(0.35)'
-                      : 'rotate(0deg) scale(1)',
+              {/* Live Voice Orb OR Send Button (hidden while dictating so VoicePill owns the entire bar) */}
+              {!dictating && (
+                <button
+                  type="button"
+                  disabled={loading && hasDraft}
+                  onClick={() => {
+                    triggerPulse();
+                    if (hasDraft) void handleSubmit();
+                    else void onToggleLiveVoice();
                   }}
+                  aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
+                  title={hasDraft ? 'Send message' : 'Open Live Voice Mode'}
+                  className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
                 >
-                  <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
-                </span>
-                <span
-                  className="munim-droplet-icon absolute flex items-center justify-center"
-                  style={{
-                    opacity: hasDraft ? 1 : 0,
-                    transform: hasDraft
-                      ? 'rotate(0deg) scale(1)'
-                      : 'rotate(-90deg) scale(0.35)',
-                  }}
-                >
-                  <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
-                </span>
-              </button>
+                  <span
+                    className="munim-droplet-icon absolute flex items-center justify-center"
+                    style={{
+                      opacity: hasDraft ? 0 : 1,
+                      transform: hasDraft
+                        ? 'rotate(90deg) scale(0.35)'
+                        : 'rotate(0deg) scale(1)',
+                    }}
+                  >
+                    <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
+                  </span>
+                  <span
+                    className="munim-droplet-icon absolute flex items-center justify-center"
+                    style={{
+                      opacity: hasDraft ? 1 : 0,
+                      transform: hasDraft
+                        ? 'rotate(0deg) scale(1)'
+                        : 'rotate(-90deg) scale(0.35)',
+                    }}
+                  >
+                    <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
+                  </span>
+                </button>
+              )}
             </div>
           </div>
         </div>
