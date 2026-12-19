@@ -1,26 +1,35 @@
 /**
- * Feature: Workspace Settings, Gmail & Bank Last-4 Digits, Team & Rules (`components/SettingsView.tsx`)
+ * Feature: Native Account Header & Grouped Drill-Down Settings (`components/SettingsView.tsx`)
+ * Use Cases:
+ * - Clean dark curved Account Header (`avatar`, name, email, role) flowing into a frosted
+ *   rounded sheet with iOS-style grouped list sections & inline toggles (`Dark Mode`, `Alerts`).
+ * - Tapping any row slides cleanly (`munim-slide-right`) into its focused sub-view:
+ *   `profile`, `gmail`, `voice`, `team`, or `rules` — zero cluttered wall of forms!
  */
 import {
   Bell,
   Building2,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Download,
   Landmark,
   LogOut,
   MailCheck,
   Menu,
+  Moon,
   Plus,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sun,
   Trash2,
   UserPlus,
   Users,
   Volume2,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import {
   addBankAccountDigits,
   authorizeGmailOAuth,
@@ -38,6 +47,7 @@ import {
   type WorkspaceMember,
   type WorkspaceSummary,
 } from '../lib/api';
+import type { MunimTheme } from '../lib/theme';
 
 export const VOICE_PRESETS = [
   { id: 'en-in-advisor-3', label: 'Kabir · Everyday CFO (Hinglish)' },
@@ -45,6 +55,8 @@ export const VOICE_PRESETS = [
   { id: 'hi-in-advisor-12', label: 'Meera · Delhi Hindi (Warm)' },
   { id: 'en-in-advisor-5', label: 'Dev · Calm Counsel (Hinglish)' },
 ] as const;
+
+type SettingsSubPage = 'root' | 'profile' | 'gmail' | 'voice' | 'team' | 'rules';
 
 interface SettingsViewProps {
   user: PublicUser | null;
@@ -60,6 +72,8 @@ interface SettingsViewProps {
   resetting: boolean;
   onLogout: () => Promise<void>;
   onOpenSidebarMobile: () => void;
+  theme?: MunimTheme;
+  onToggleTheme?: () => void;
 }
 
 export function SettingsView({
@@ -76,7 +90,11 @@ export function SettingsView({
   resetting,
   onLogout,
   onOpenSidebarMobile,
+  theme = 'light',
+  onToggleTheme,
 }: SettingsViewProps) {
+  const [subPage, setSubPage] = useState<SettingsSubPage>('root');
+
   const [businessName, setBusinessName] = useState(profile?.businessName ?? '');
   const [legalName, setLegalName] = useState(profile?.legalName ?? '');
   const [gstin, setGstin] = useState(profile?.gstin ?? '');
@@ -92,9 +110,15 @@ export function SettingsView({
   const [defaultLanguage, setDefaultLanguage] = useState<'hinglish' | 'en' | 'hi'>(
     profile?.defaultLanguage ?? 'hinglish',
   );
-  const [defaultVoiceId, setDefaultVoiceId] = useState(profile?.defaultVoiceId ?? 'en-in-advisor-3');
-  const [alertHighRisk, setAlertHighRisk] = useState(profile?.alertPreferences.highRiskBills ?? true);
-  const [alertGstDue, setAlertGstDue] = useState(profile?.alertPreferences.gstDueReminders ?? true);
+  const [defaultVoiceId, setDefaultVoiceId] = useState(
+    profile?.defaultVoiceId ?? 'en-in-advisor-3',
+  );
+  const [alertHighRisk, setAlertHighRisk] = useState(
+    profile?.alertPreferences.highRiskBills ?? true,
+  );
+  const [alertGstDue, setAlertGstDue] = useState(
+    profile?.alertPreferences.gstDueReminders ?? true,
+  );
   const [alertOverdue, setAlertOverdue] = useState(
     profile?.alertPreferences.overdueReceivables ?? true,
   );
@@ -133,13 +157,28 @@ export function SettingsView({
     setAlertOverdue(profile.alertPreferences.overdueReceivables);
   }, [profile]);
 
-  const handleSaveProfile = async (e: FormEvent) => {
-    e.preventDefault();
+  const initials = (user?.name || profile?.businessName || 'MN')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase();
+
+  const bankAccounts = gmailStatus?.bankAccounts ?? [];
+  const alerts = gmailStatus?.alerts ?? [];
+  const currentVoiceLabel =
+    VOICE_PRESETS.find((v) => v.id === defaultVoiceId)?.label.split(' (')[0] ?? 'Kabir';
+
+  const handleSaveProfile = async (e?: FormEvent) => {
+    e?.preventDefault();
     setError(null);
     setSaveMsg(null);
     setSaving(true);
     try {
-      const cashNum = Math.max(0, Number.parseInt(openingCashRupees.replace(/[^\d]/g, '') || '0', 10));
+      const cashNum = Math.max(
+        0,
+        Number.parseInt(openingCashRupees.replace(/[^\d]/g, '') || '0', 10),
+      );
       const res = await updateSettingsProfile({
         businessName,
         legalName,
@@ -158,11 +197,29 @@ export function SettingsView({
         },
       });
       onProfileSaved(res.profile, res.summary);
-      setSaveMsg('Settings saved. GST home state & cash forecast updated.');
+      setSaveMsg('Settings saved cleanly.');
+      window.setTimeout(() => setSaveMsg(null), 3500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save settings.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleQuickToggleHighRisk = async () => {
+    const next = !alertHighRisk;
+    setAlertHighRisk(next);
+    try {
+      const res = await updateSettingsProfile({
+        alertPreferences: {
+          highRiskBills: next,
+          gstDueReminders: alertGstDue,
+          overdueReceivables: alertOverdue,
+        },
+      });
+      onProfileSaved(res.profile, res.summary);
+    } catch {
+      setAlertHighRisk(!next);
     }
   };
 
@@ -219,7 +276,7 @@ export function SettingsView({
     try {
       const res = await syncGmailInbox('auto');
       setSaveMsg(
-        `Inbox synced: ${res.summary.bankAlertsParsed} bank alerts matched, ${res.summary.attachmentsImported} supplier bills imported, ${res.summary.rejectedSecurityCount} spoofed/injected emails blocked.`,
+        `Synced: ${res.summary.bankAlertsParsed} bank alerts, ${res.summary.attachmentsImported} bills, ${res.summary.rejectedSecurityCount} blocked.`,
       );
       onWorkspaceRefresh();
     } catch (err) {
@@ -243,6 +300,7 @@ export function SettingsView({
       onMembersChanged(res.members);
       setInviteName('');
       setInviteEmail('');
+      setSaveMsg('Team invitation sent.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not invite member.');
     } finally {
@@ -250,8 +308,7 @@ export function SettingsView({
     }
   };
 
-  const handleRemove = async (memberId: string) => {
-    setError(null);
+  const handleRemoveMember = async (memberId: string) => {
     try {
       const res = await removeTeamMember(memberId);
       onMembersChanged(res.members);
@@ -260,541 +317,705 @@ export function SettingsView({
     }
   };
 
+  const subTitles: Record<SettingsSubPage, string> = {
+    root: 'Account',
+    profile: 'Business Profile',
+    gmail: 'Gmail & Bank Digits',
+    voice: 'Voice & Language',
+    team: 'Team & CA Access',
+    rules: 'Compliance Rules',
+  };
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#F6F5F1]">
-      <header className="flex items-center justify-between gap-2 border-b border-[#E2D9C8] bg-[#FDFBF7] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onOpenSidebarMobile}
-            aria-label="Open menu"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] text-[#161B17] hover:bg-[#EAE1D0] lg:hidden"
-          >
-            <Menu className="h-4 w-4" />
-          </button>
-          <h1 className="font-display truncate text-xl font-semibold text-[#0F3321]">Settings</h1>
+      <div className="munim-scroll flex-1 overflow-y-auto pb-24 lg:pb-10">
+        {/* Top Curved Dark Account Header (modeled directly on Reference Image) */}
+        <div className="bg-gradient-to-b from-[#0E1712] via-[#102018] to-[#0E291C] px-4 pt-4 pb-12 text-white sm:px-6">
+          <div className="mx-auto max-w-2xl">
+            <div className="flex items-center justify-between">
+              {subPage === 'root' ? (
+                <button
+                  type="button"
+                  onClick={onOpenSidebarMobile}
+                  aria-label="Open menu"
+                  className="munim-press flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-md lg:hidden"
+                >
+                  <Menu className="h-4.5 w-4.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setSaveMsg(null);
+                    setSubPage('root');
+                  }}
+                  className="munim-press inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-md hover:bg-white/20"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  Back
+                </button>
+              )}
+              <span className="font-display text-sm font-semibold text-white/95">
+                {subTitles[subPage]}
+              </span>
+              <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80">
+                <Bell className="h-4 w-4" />
+              </div>
+            </div>
+
+            {subPage === 'root' && (
+              <div className="mt-6 flex flex-col items-center text-center">
+                <div className="relative flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#C8F05E]/60 bg-gradient-to-br from-[#1C5E3B] to-[#0D2E1D] text-2xl font-bold text-[#F5EFE6] shadow-xl">
+                  {initials}
+                  <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#C8F05E] text-[#0F3321] ring-2 ring-[#0E291C]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <h1 className="font-display mt-3.5 text-xl font-bold text-white">
+                  {user?.name || 'Business Owner'}
+                </h1>
+                <p className="mt-0.5 text-xs text-white/65">
+                  {user?.email || 'owner@business.in'}
+                </p>
+                <div className="mt-2.5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-[#E5F2E8]">
+                  <span>{profile?.businessName || 'My Workspace'}</span>
+                  <span className="h-1 w-1 rounded-full bg-[#C8F05E]" />
+                  <span className="font-bold uppercase text-[#C8F05E]">
+                    {user?.role || 'owner'}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void onLogout()}
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DFD5C2] bg-[#F4EFE6] px-3 py-1.5 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
-        >
-          <LogOut className="h-3.5 w-3.5 text-[#5D574C]" />
-          <span>Sign out</span>
-        </button>
-      </header>
-
-      <div className="munim-scroll flex-1 overflow-y-auto px-4 py-5 pb-24 sm:px-6 lg:pb-8">
-        <div className="mx-auto max-w-4xl space-y-5">
+        {/* Rounded Sheet overlapping the curved dark header */}
+        <div className="relative z-10 mx-auto -mt-7 max-w-2xl rounded-t-[32px] bg-[#F6F5F1] px-4 pt-5 pb-6 sm:px-6">
           {error && (
-            <div className="rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B3261E]">
+            <div className="mb-4 rounded-2xl border border-[#F5C6C3] bg-[#FEF2F2] px-4 py-3 text-xs font-medium text-[#B3261E]">
               {error}
             </div>
           )}
           {saveMsg && (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-xs font-medium text-[#15803D]">
+            <div className="mb-4 flex items-center gap-2 rounded-2xl border border-[#BBF7D0] bg-[#ECFDF5] px-4 py-3 text-xs font-medium text-[#15803D]">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{saveMsg}</span>
             </div>
           )}
 
-          {/* Signed-in identity strip */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] px-5 py-4">
-            <div>
-              <div className="text-sm font-bold text-[#161B17]">{user?.name || 'Owner'}</div>
-              <div className="text-xs text-[#5D574C]">
-                {user?.email || 'signed in'} · Role:{' '}
-                <span className="font-semibold uppercase text-[#14532D]">{user?.role || 'owner'}</span>
+          {subPage === 'root' && (
+            <div className="munim-rise space-y-4">
+              {/* Group 1: Account & Workspace */}
+              <div className="munim-card overflow-hidden p-1.5">
+                <SettingsRow
+                  icon={<Building2 className="h-4 w-4" />}
+                  label="Business Profile & GSTIN"
+                  meta={profile?.businessName || 'Set up'}
+                  onClick={() => setSubPage('profile')}
+                />
+                <Divider />
+                <SettingsRow
+                  icon={<ShieldCheck className="h-4 w-4" />}
+                  label="Cash & Compliance Rules"
+                  meta={`${rules.length} active`}
+                  onClick={() => setSubPage('rules')}
+                />
+                <Divider />
+                <SettingsRow
+                  icon={<Users className="h-4 w-4" />}
+                  label="Team & CA Access"
+                  meta={`${members.length} members`}
+                  onClick={() => setSubPage('team')}
+                />
               </div>
-            </div>
-            <div className="font-mono-tabular rounded-full bg-[#EFE9DC] px-3 py-1 text-xs text-[#3D4840]">
-              State {profile?.homeStateCode || '07'} · PAN {profile?.pan || 'Unset'}
-            </div>
-          </div>
 
-          {/* 0. Clyve v3-Modeled Gmail Inbox & Bank/Card Last-4 Digits */}
-          <div className="space-y-4 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
-                  <MailCheck className="h-4 w-4 text-[#14532D]" />
-                  <span>Gmail Inbox &amp; Bank/Card Last-4 Digits</span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#6B6559]">
-                  Auto-imports supplier PDF bills and matches bank NEFT/IMPS/UPI alerts by last-4 digits (SPF/DKIM verified).
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {gmailStatus?.connection.status === 'connected' ? (
-                  <button
-                    type="button"
-                    onClick={() => void disconnectGmail().then(() => onWorkspaceRefresh())}
-                    className="rounded-xl border border-[#DFD5C2] px-3 py-1.5 text-xs font-semibold text-[#5D574C] hover:bg-[#EAE1D0]"
-                  >
-                    Disconnect Gmail
-                  </button>
-                ) : (
-                  gmailStatus?.oauthConfigured && (
-                    <button
-                      type="button"
-                      onClick={() => void handleConnectGmail()}
-                      className="rounded-xl border border-[#14532D] bg-[#E8EFE9] px-3 py-1.5 text-xs font-semibold text-[#0F3321] hover:bg-[#DCE9DF]"
-                    >
-                      Connect Gmail OAuth
-                    </button>
-                  )
+              {/* Group 2: Connections & Preferences */}
+              <div className="munim-card overflow-hidden p-1.5">
+                <SettingsRow
+                  icon={<MailCheck className="h-4 w-4" />}
+                  label="Gmail & Bank Last-4 Digits"
+                  meta={bankAccounts.length > 0 ? `${bankAccounts.length} linked` : 'Link now'}
+                  metaHighlight={bankAccounts.length === 0}
+                  onClick={() => setSubPage('gmail')}
+                />
+                <Divider />
+                <SettingsRow
+                  icon={<Volume2 className="h-4 w-4" />}
+                  label="Voice & Language"
+                  meta={currentVoiceLabel.split(' · ')[0]}
+                  onClick={() => setSubPage('voice')}
+                />
+                <Divider />
+                <SettingsToggleRow
+                  icon={<Bell className="h-4 w-4" />}
+                  label="High-Risk Bill Alerts"
+                  checked={alertHighRisk}
+                  onToggle={() => void handleQuickToggleHighRisk()}
+                />
+                <Divider />
+                {onToggleTheme && (
+                  <>
+                    <SettingsToggleRow
+                      icon={
+                        theme === 'dark' ? (
+                          <Moon className="h-4 w-4 text-[#C8F05E]" />
+                        ) : (
+                          <Sun className="h-4 w-4" />
+                        )
+                      }
+                      label="Dark Mode"
+                      checked={theme === 'dark'}
+                      onToggle={onToggleTheme}
+                    />
+                    <Divider />
+                  </>
                 )}
+                <a
+                  href="/munim-app.apk"
+                  download="munim-app.apk"
+                  className="munim-press flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-[13px] font-medium text-[#111714] hover:bg-[#F2F1EC]"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F2F1EC] text-[#0F3321]">
+                      <Download className="h-4 w-4" />
+                    </span>
+                    Download Android APK
+                  </span>
+                  <span className="flex items-center gap-1.5 text-xs text-[#6B6559]">
+                    v2+v3
+                    <ChevronRight className="h-4 w-4 opacity-50" />
+                  </span>
+                </a>
+              </div>
+
+              {/* Group 3: Session */}
+              <div className="munim-card overflow-hidden p-1.5">
+                <SettingsRow
+                  icon={<RotateCcw className="h-4 w-4" />}
+                  label="Reset Demo Sandbox"
+                  meta="Restore seed"
+                  onClick={() => setConfirmResetOpen(true)}
+                />
+                <Divider />
                 <button
                   type="button"
-                  disabled={syncingInbox}
-                  onClick={() => void handleRunInboxSync()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F3321] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-50"
+                  onClick={() => void onLogout()}
+                  className="munim-press flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-[13px] font-semibold text-[#C2352B] hover:bg-[#FEF2F2]"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-spin' : ''}`} />
-                  <span>{syncingInbox ? 'Syncing…' : 'Sync Business Inbox'}</span>
+                  <span className="flex items-center gap-3">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#C2352B]">
+                      <LogOut className="h-4 w-4" />
+                    </span>
+                    Sign Out
+                  </span>
+                  <ChevronRight className="h-4 w-4 opacity-50" />
                 </button>
               </div>
-            </div>
 
-            {/* Registered Last-4 Bank/Card Pills */}
-            <div className="flex flex-wrap gap-2">
-              {(gmailStatus?.bankAccounts ?? []).map((acct) => (
-                <div
-                  key={acct.id}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-[#E2D9C8] bg-[#FAF6EE] px-3 py-1.5 text-xs"
-                >
-                  {acct.accountKind === 'card' ? (
-                    <CreditCard className="h-3.5 w-3.5 text-[#14532D]" />
-                  ) : (
-                    <Landmark className="h-3.5 w-3.5 text-[#14532D]" />
-                  )}
-                  <span className="font-semibold text-[#161B17]">{acct.bankName}</span>
-                  <span className="font-mono-tabular text-[#3D4840]">**{acct.last4}</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleRemoveDigits(acct.id)}
-                    aria-label={`Remove ${acct.bankName} ${acct.last4}`}
-                    className="rounded p-0.5 text-[#756F63] hover:text-[#B3261E]"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+              {confirmResetOpen && (
+                <div className="munim-card flex flex-col gap-3 border-[#F5C6C3] p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="text-xs text-[#5D574C]">
+                    Restore sample bills, receivables &amp; bank alerts on this workspace?
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetOpen(false)}
+                      className="rounded-full bg-[#F2F1EC] px-3.5 py-1.5 text-xs font-semibold text-[#111714]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resetting}
+                      onClick={() => {
+                        setConfirmResetOpen(false);
+                        void onResetDemo();
+                      }}
+                      className="rounded-full bg-[#C2352B] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      {resetting ? 'Resetting…' : 'Confirm Reset'}
+                    </button>
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
+          )}
 
-            {/* Add Bank/Card Digits Form */}
-            <form onSubmit={(e) => void handleAddDigits(e)} className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <input
-                type="text"
-                value={bankNameInput}
-                onChange={(e) => setBankNameInput(e.target.value)}
-                placeholder="Bank name (e.g. HDFC Bank)"
-                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              />
-              <select
-                value={accountKindInput}
-                onChange={(e) => setAccountKindInput(e.target.value as 'bank' | 'card')}
-                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              >
-                <option value="bank">Bank Account</option>
-                <option value="card">Corporate Card</option>
-              </select>
-              <input
-                type="text"
-                maxLength={4}
-                inputMode="numeric"
-                required
-                value={last4Input}
-                onChange={(e) => setLast4Input(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
-                placeholder="Last 4 digits (e.g. 5519)"
-                className="font-mono-tabular rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              />
+          {/* Sub-Page 1: Business Profile & GSTIN */}
+          {subPage === 'profile' && (
+            <form onSubmit={(e) => void handleSaveProfile(e)} className="munim-slide-right munim-card space-y-4 p-5">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <Field label="Business Name">
+                  <input
+                    type="text"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  />
+                </Field>
+                <Field label="Legal Name">
+                  <input
+                    type="text"
+                    value={legalName}
+                    onChange={(e) => setLegalName(e.target.value)}
+                    className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  />
+                </Field>
+                <Field label="GSTIN (auto-validates checksum)">
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={gstin}
+                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                    className="font-code-id w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm uppercase"
+                  />
+                </Field>
+                <Field label="Opening Cash Balance (₹)">
+                  <input
+                    type="number"
+                    min={0}
+                    value={openingCashRupees}
+                    onChange={(e) => setOpeningCashRupees(e.target.value)}
+                    className="font-num w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  />
+                </Field>
+                <Field label="GST Filing Frequency">
+                  <select
+                    value={filingFrequency}
+                    onChange={(e) => setFilingFrequency(e.target.value as 'MONTHLY' | 'QRMP')}
+                    className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  >
+                    <option value="MONTHLY">Monthly (GSTR-1 / 3B)</option>
+                    <option value="QRMP">QRMP (Quarterly)</option>
+                  </select>
+                </Field>
+                <Field label="MSME Udyam Number">
+                  <input
+                    type="text"
+                    value={msmeUdyamNumber}
+                    onChange={(e) => setMsmeUdyamNumber(e.target.value.toUpperCase())}
+                    className="font-code-id w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm uppercase"
+                  />
+                </Field>
+                <Field label="CA Email">
+                  <input
+                    type="email"
+                    value={caEmail}
+                    onChange={(e) => setCaEmail(e.target.value)}
+                    className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  />
+                </Field>
+                <Field label="Financial Year">
+                  <input
+                    type="text"
+                    value={financialYear}
+                    onChange={(e) => setFinancialYear(e.target.value)}
+                    className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                  />
+                </Field>
+              </div>
               <button
                 type="submit"
-                disabled={addingDigits || last4Input.length !== 4}
-                className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#14532D] bg-[#E8EFE9] px-3 py-2 text-xs font-semibold text-[#0F3321] hover:bg-[#DCE9DF] disabled:opacity-45"
+                disabled={saving}
+                className="munim-press w-full rounded-2xl bg-[#0F3321] py-3 text-sm font-semibold text-white disabled:opacity-50"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Add Digits
+                {saving ? 'Saving…' : 'Save Business Profile'}
               </button>
             </form>
+          )}
 
-            {/* Recent Synced Bank Alerts */}
-            {(gmailStatus?.alerts ?? []).length > 0 && (
-              <div className="space-y-1.5 border-t border-[#EAE1D0] pt-3">
-                <div className="text-[11px] font-bold text-[#3D4840]">Recent Verified Bank Alerts</div>
-                {(gmailStatus?.alerts ?? []).slice(0, 4).map((al) => (
-                  <div
-                    key={al.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE1D0] bg-white px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <span className="font-semibold text-[#161B17]">
-                        {al.bankName} **{al.last4} · {al.side}
-                      </span>{' '}
-                      <span className="text-[#5D574C]">
-                        {al.counterparty} · <span className="font-mono-tabular">UTR {al.referenceUtr}</span>
-                      </span>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span
-                        className={`tabular-nums font-bold ${
-                          al.side === 'CREDIT' ? 'text-[#15803D]' : 'text-[#161B17]'
-                        }`}
+          {/* Sub-Page 2: Gmail & Bank Last-4 Digits */}
+          {subPage === 'gmail' && (
+            <div className="munim-slide-right space-y-4">
+              <div className="munim-card space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-sm font-bold text-[#111714]">
+                      Read-Only Gmail &amp; Inbox Sync
+                    </h2>
+                    <p className="text-xs text-[#6B6559]">
+                      Imports PDF bills &amp; matches SPF/DKIM verified bank debit/credit alerts.
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={syncingInbox}
+                      onClick={() => void handleRunInboxSync()}
+                      className="munim-press inline-flex items-center gap-1.5 rounded-full bg-[#0F3321] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${syncingInbox ? 'animate-spin' : ''}`} />
+                      {syncingInbox ? 'Syncing…' : 'Sync Now'}
+                    </button>
+                    {gmailStatus?.oauthConfigured && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          gmailStatus.connection.status === 'connected'
+                            ? void disconnectGmail().then(() => onWorkspaceRefresh())
+                            : void handleConnectGmail()
+                        }
+                        className="munim-press rounded-full border border-[#0F3321]/15 bg-[#FAF9F6] px-3.5 py-2 text-xs font-semibold text-[#111714]"
                       >
-                        {al.amountFormatted}
+                        {gmailStatus.connection.status === 'connected'
+                          ? 'Disconnect'
+                          : 'Connect Gmail'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Add Last-4 Digits */}
+                <form onSubmit={(e) => void handleAddDigits(e)} className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={bankNameInput}
+                    onChange={(e) => setBankNameInput(e.target.value)}
+                    placeholder="HDFC Bank"
+                    className="min-w-[120px] flex-1 rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3 py-2 text-xs"
+                  />
+                  <select
+                    value={accountKindInput}
+                    onChange={(e) => setAccountKindInput(e.target.value as 'bank' | 'card')}
+                    className="rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3 py-2 text-xs"
+                  >
+                    <option value="bank">Bank A/c</option>
+                    <option value="card">Card</option>
+                  </select>
+                  <input
+                    type="text"
+                    maxLength={4}
+                    value={last4Input}
+                    onChange={(e) => setLast4Input(e.target.value.replace(/[^\d]/g, ''))}
+                    placeholder="4821"
+                    className="font-code-id w-20 rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={addingDigits || last4Input.length !== 4}
+                    className="munim-press inline-flex items-center gap-1 rounded-2xl bg-[#14532D] px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-45"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </button>
+                </form>
+
+                {/* Registered Digits List */}
+                <div className="space-y-2">
+                  {bankAccounts.map((ba) => (
+                    <div
+                      key={ba.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-[#0F3321]/[0.07] bg-[#FAF9F6] px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="flex items-center gap-2.5 font-medium text-[#111714]">
+                        {ba.accountKind === 'card' ? (
+                          <CreditCard className="h-4 w-4 text-[#C9A55C]" />
+                        ) : (
+                          <Landmark className="h-4 w-4 text-[#14532D]" />
+                        )}
+                        {ba.bankName} <strong className="font-code-id">**{ba.last4}</strong>
+                        <span className="text-[#6B6559]">({ba.accountKind})</span>
                       </span>
-                      {al.side === 'CREDIT' && al.status === 'MATCHED_PENDING_CONFIRM' ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveDigits(ba.id)}
+                        aria-label={`Remove ${ba.last4}`}
+                        className="rounded-lg p-1.5 text-[#756F63] hover:text-[#C2352B]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  {bankAccounts.length === 0 && (
+                    <p className="rounded-2xl bg-[#FAF9F6] px-4 py-4 text-center text-xs text-[#6B6559]">
+                      No bank/card last-4 digits saved yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {alerts.length > 0 && (
+                <div className="munim-card space-y-2.5 p-5">
+                  <h3 className="font-display text-sm font-bold text-[#111714]">
+                    Recent Verified Bank Alerts
+                  </h3>
+                  {alerts.map((al) => (
+                    <div
+                      key={al.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#0F3321]/[0.07] bg-[#FAF9F6] p-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#111714]">
+                          {al.bankName} **{al.last4} · {al.side}{' '}
+                          <span className="font-num">{al.amountFormatted}</span>
+                        </div>
+                        <div className="truncate text-[11px] text-[#6B6559]">
+                          {al.counterparty} · UTR {al.referenceUtr}
+                        </div>
+                      </div>
+                      {al.status === 'MATCHED_PENDING_CONFIRM' ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            void confirmBankAlert(al.id).then(() => onWorkspaceRefresh())
-                          }
-                          className="rounded-lg bg-[#0F3321] px-2.5 py-1 text-[11px] font-semibold text-[#F5EFE6]"
+                          onClick={() => void confirmBankAlert(al.id).then(() => onWorkspaceRefresh())}
+                          className="rounded-full bg-[#0F3321] px-3 py-1 text-[11px] font-semibold text-white"
                         >
-                          Confirm Paid
+                          Confirm
                         </button>
                       ) : (
-                        <span className="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-semibold text-[#5D574C]">
+                        <span className="text-[10px] font-bold uppercase text-[#15803D]">
                           {al.status}
                         </span>
                       )}
                     </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Sub-Page 3: Voice & Language */}
+          {subPage === 'voice' && (
+            <div className="munim-slide-right munim-card space-y-4 p-5">
+              <Field label="Default Live Voice Persona">
+                <select
+                  value={defaultVoiceId}
+                  onChange={(e) => setDefaultVoiceId(e.target.value)}
+                  className="w-full rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3.5 py-2.5 text-sm"
+                >
+                  {VOICE_PRESETS.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Default Explanation Language">
+                <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#0F3321]/10 bg-[#F2F1EC] p-1 text-xs font-semibold">
+                  {(
+                    [
+                      { id: 'hinglish', label: 'Hinglish' },
+                      { id: 'en', label: 'English' },
+                      { id: 'hi', label: 'Hindi' },
+                    ] as const
+                  ).map((lang) => (
+                    <button
+                      key={lang.id}
+                      type="button"
+                      onClick={() => setDefaultLanguage(lang.id)}
+                      className={`rounded-xl py-2 transition-colors ${
+                        defaultLanguage === lang.id
+                          ? 'bg-[#0F3321] text-white'
+                          : 'text-[#5D574C]'
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              <div className="space-y-2 rounded-2xl bg-[#FAF9F6] p-3">
+                <SettingsToggleRow
+                  icon={<Bell className="h-4 w-4" />}
+                  label="GST Due Reminders"
+                  checked={alertGstDue}
+                  onToggle={() => setAlertGstDue((v) => !v)}
+                />
+                <Divider />
+                <SettingsToggleRow
+                  icon={<Bell className="h-4 w-4" />}
+                  label="Overdue Receivable Alerts"
+                  checked={alertOverdue}
+                  onToggle={() => setAlertOverdue((v) => !v)}
+                />
+              </div>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveProfile()}
+                className="munim-press w-full rounded-2xl bg-[#0F3321] py-3 text-sm font-semibold text-white"
+              >
+                {saving ? 'Saving…' : 'Save Voice & Alert Preferences'}
+              </button>
+            </div>
+          )}
+
+          {/* Sub-Page 4: Team & CA Access */}
+          {subPage === 'team' && (
+            <div className="munim-slide-right munim-card space-y-4 p-5">
+              <form onSubmit={(e) => void handleInvite(e)} className="grid gap-2.5 sm:grid-cols-12">
+                <input
+                  type="text"
+                  required
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                  placeholder="CA Meera Khanna"
+                  className="rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3 py-2 text-xs sm:col-span-4"
+                />
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="ca@firm.in"
+                  className="rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-3 py-2 text-xs sm:col-span-4"
+                />
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as 'accountant' | 'ca' | 'staff')}
+                  className="rounded-2xl border border-[#0F3321]/12 bg-[#FAF9F6] px-2.5 py-2 text-xs sm:col-span-2"
+                >
+                  <option value="ca">CA</option>
+                  <option value="accountant">Acct</option>
+                  <option value="staff">Staff</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={inviting}
+                  className="munim-press inline-flex items-center justify-center gap-1 rounded-2xl bg-[#0F3321] px-3 py-2 text-xs font-semibold text-white sm:col-span-2"
+                >
+                  <UserPlus className="h-3.5 w-3.5" /> Invite
+                </button>
+              </form>
+
+              <div className="space-y-2">
+                {members.map((m) => (
+                  <div
+                    key={m.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-[#0F3321]/[0.07] bg-[#FAF9F6] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[#111714]">{m.name}</div>
+                      <div className="truncate text-[11px] text-[#6B6559]">
+                        {m.email} · {m.role.toUpperCase()}
+                      </div>
+                    </div>
+                    {m.role !== 'owner' && (
+                      <button
+                        type="button"
+                        onClick={() => void handleRemoveMember(m.id)}
+                        className="rounded-lg p-1.5 text-[#756F63] hover:text-[#C2352B]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-
-          {/* 1. Business Details, Tax, Voice & Alerts Form */}
-          <form
-            onSubmit={(e) => void handleSaveProfile(e)}
-            className="space-y-4 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5"
-          >
-            <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
-              <Building2 className="h-4 w-4 text-[#14532D]" />
-              <span>Business Identity &amp; GST Configuration</span>
             </div>
+          )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">Business Name</label>
-                <input
-                  type="text"
-                  required
-                  value={businessName}
-                  onChange={(e) => setBusinessName(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">Legal Entity Name</label>
-                <input
-                  type="text"
-                  required
-                  value={legalName}
-                  onChange={(e) => setLegalName(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">
-                  Business GSTIN (validated mod-36; sets Home State)
-                </label>
-                <input
-                  type="text"
-                  maxLength={15}
-                  value={gstin}
-                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                  className="font-mono-tabular w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm uppercase focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">Opening Cash Balance (₹)</label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  value={openingCashRupees}
-                  onChange={(e) => setOpeningCashRupees(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm tabular-nums focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">Financial Year</label>
-                <input
-                  type="text"
-                  value={financialYear}
-                  onChange={(e) => setFinancialYear(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">GST Filing Frequency</label>
-                <select
-                  value={filingFrequency}
-                  onChange={(e) => setFilingFrequency(e.target.value as 'MONTHLY' | 'QRMP')}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                >
-                  <option value="MONTHLY">Monthly (GSTR-1 + GSTR-3B)</option>
-                  <option value="QRMP">Quarterly (QRMP Scheme)</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">Udyam MSME Number</label>
-                <input
-                  type="text"
-                  value={msmeUdyamNumber}
-                  onChange={(e) => setMsmeUdyamNumber(e.target.value.toUpperCase())}
-                  className="font-mono-tabular w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[#3D4840]">CA Email</label>
-                <input
-                  type="email"
-                  value={caEmail}
-                  onChange={(e) => setCaEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="border-t border-[#EAE1D0] pt-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-bold text-[#161B17]">
-                <Volume2 className="h-4 w-4 text-[#14532D]" />
-                <span>Default Voice &amp; Language</span>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#3D4840]">Voice Advisor</label>
-                  <select
-                    value={defaultVoiceId}
-                    onChange={(e) => setDefaultVoiceId(e.target.value)}
-                    className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                  >
-                    {VOICE_PRESETS.map((v) => (
-                      <option key={v.id} value={v.id}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#3D4840]">Reply Language</label>
-                  <select
-                    value={defaultLanguage}
-                    onChange={(e) =>
-                      setDefaultLanguage(e.target.value as 'hinglish' | 'en' | 'hi')
-                    }
-                    className="w-full rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-sm focus:border-[#14532D] focus:outline-none"
-                  >
-                    <option value="hinglish">Hinglish (Hindi + English mix)</option>
-                    <option value="en">Indian English</option>
-                    <option value="hi">Hindi</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-[#EAE1D0] pt-4">
-              <div className="mb-2 flex items-center gap-2 text-sm font-bold text-[#161B17]">
-                <Bell className="h-4 w-4 text-[#14532D]" />
-                <span>Alert Preferences</span>
-              </div>
-              <div className="flex flex-wrap gap-4 text-xs font-medium text-[#252B26]">
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={alertHighRisk}
-                    onChange={(e) => setAlertHighRisk(e.target.checked)}
-                    className="h-4 w-4 accent-[#14532D]"
-                  />
-                  High-risk supplier bills
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={alertGstDue}
-                    onChange={(e) => setAlertGstDue(e.target.checked)}
-                    className="h-4 w-4 accent-[#14532D]"
-                  />
-                  GSTR-1 / GSTR-3B due dates
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={alertOverdue}
-                    onChange={(e) => setAlertOverdue(e.target.checked)}
-                    className="h-4 w-4 accent-[#14532D]"
-                  />
-                  Overdue customer receivables
-                </label>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="submit"
-                disabled={saving}
-                className="rounded-xl bg-[#0F3321] px-5 py-2 text-sm font-semibold text-[#F5EFE6] hover:bg-[#14532D] disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : 'Save Business Settings'}
-              </button>
-            </div>
-          </form>
-
-          {/* 2. Team & Read-Only CA Access */}
-          <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
-              <Users className="h-4 w-4 text-[#14532D]" />
-              <span>Team &amp; Read-Only CA Access</span>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              {members.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex items-center justify-between gap-2 rounded-2xl border border-[#EAE1D0] bg-[#FAF6EE] px-3.5 py-2.5 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-[#161B17]">
-                      {m.name}{' '}
-                      <span className="ml-1.5 rounded-full bg-[#E8EFE9] px-2 py-0.5 text-[10px] font-bold uppercase text-[#14532D]">
-                        {m.role}
-                      </span>
-                    </div>
-                    <div className="truncate text-[#5D574C]">
-                      {m.email} · {m.status}
-                    </div>
-                  </div>
-                  {m.role !== 'owner' && (
-                    <button
-                      type="button"
-                      onClick={() => void handleRemove(m.id)}
-                      aria-label={`Remove ${m.name}`}
-                      className="rounded-lg p-1.5 text-[#B3261E] hover:bg-[#FEE2E2]"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            <form onSubmit={(e) => void handleInvite(e)} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
-              <input
-                type="text"
-                required
-                value={inviteName}
-                onChange={(e) => setInviteName(e.target.value)}
-                placeholder="Member or CA name"
-                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              />
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="ca@firm.in"
-                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              />
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as 'accountant' | 'ca' | 'staff')}
-                className="rounded-xl border border-[#DFD5C2] bg-white px-3 py-2 text-xs focus:border-[#14532D] focus:outline-none"
-              >
-                <option value="ca">CA (Read-Only)</option>
-                <option value="accountant">Accountant</option>
-                <option value="staff">Staff</option>
-              </select>
-              <button
-                type="submit"
-                disabled={inviting}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0F3321] px-3 py-2 text-xs font-semibold text-[#F5EFE6] disabled:opacity-50"
-              >
-                <UserPlus className="h-3.5 w-3.5" />
-                Invite
-              </button>
-            </form>
-          </div>
-
-          {/* 3. Versioned Effective-Dated Compliance Rules */}
-          <div className="rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
-            <div className="flex items-center gap-2 text-sm font-bold text-[#161B17]">
-              <ShieldCheck className="h-4 w-4 text-[#14532D]" />
-              <span>Active Statutory Compliance Rule Packs</span>
-            </div>
-            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {/* Sub-Page 5: Compliance Rules */}
+          {subPage === 'rules' && (
+            <div className="munim-slide-right munim-card space-y-2.5 p-5">
               {rules.map((r) => (
                 <div
                   key={r.ruleKey}
-                  className="rounded-2xl border border-[#EAE1D0] bg-[#FAF6EE] p-3 text-xs"
+                  className="rounded-2xl border border-[#0F3321]/[0.07] bg-[#FAF9F6] p-3.5 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#161B17]">{r.title}</span>
-                    <span className="rounded-full bg-[#E6F2EA] px-2 py-0.5 text-[10px] font-bold uppercase text-[#14532D]">
+                    <span className="font-semibold text-[#111714]">{r.title}</span>
+                    <span className="rounded-full bg-[#E8F2EC] px-2 py-0.5 text-[10px] font-bold uppercase text-[#0F3321]">
                       {r.status}
                     </span>
                   </div>
-                  <div className="mt-1 text-[#3D4840]">{r.value}</div>
-                  <div className="font-mono-tabular mt-1 text-[11px] text-[#756F63]">
-                    Effective {r.effectiveFrom}
-                    {r.effectiveTo ? ` -> ${r.effectiveTo}` : ' onward'}
-                  </div>
+                  <p className="mt-1 text-[#5D574C]">{r.value}</p>
                 </div>
               ))}
             </div>
-          </div>
-
-          {/* 4. Mobile App APK & Safe Demo Reset */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#DFD5C2] bg-[#FDFBF7] p-5">
-            <a
-              href="/munim-app.apk"
-              download="munim-app.apk"
-              className="inline-flex items-center gap-2 rounded-xl border border-[#14532D] bg-[#E8F2EC] px-4 py-2 text-xs font-semibold text-[#0F3321] hover:bg-[#DCECE2]"
-            >
-              <Download className="h-4 w-4" />
-              Download Android APK
-            </a>
-
-            {!confirmResetOpen ? (
-              <button
-                type="button"
-                onClick={() => setConfirmResetOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#DFD5C2] px-3.5 py-2 text-xs font-semibold text-[#5D574C] hover:bg-[#EAE1D0]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset demo workspace…
-              </button>
-            ) : (
-              <div className="flex items-center gap-2 rounded-xl border border-[#F5C6C3] bg-[#FEF2F2] px-3 py-2 text-xs">
-                <span className="font-medium text-[#B3261E]">
-                  Clear uploaded bills &amp; restore 4 demo bills?
-                </span>
-                <button
-                  type="button"
-                  disabled={resetting}
-                  onClick={async () => {
-                    await onResetDemo();
-                    setConfirmResetOpen(false);
-                  }}
-                  className="rounded-lg bg-[#B3261E] px-2.5 py-1 font-semibold text-white disabled:opacity-50"
-                >
-                  {resetting ? 'Resetting…' : 'Confirm reset'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmResetOpen(false)}
-                  className="rounded-lg px-2 py-1 font-medium text-[#5D574C]"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+function SettingsRow({
+  icon,
+  label,
+  meta,
+  metaHighlight,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  meta?: string;
+  metaHighlight?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="munim-press flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-[13px] font-medium text-[#111714] hover:bg-[#F2F1EC]"
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2F1EC] text-[#0F3321]">
+          {icon}
+        </span>
+        <span className="truncate">{label}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 text-xs">
+        {meta && (
+          <span className={metaHighlight ? 'font-semibold text-[#C2352B]' : 'text-[#6B6559]'}>
+            {meta}
+          </span>
+        )}
+        <ChevronRight className="h-4 w-4 text-[#6B6559] opacity-60" />
+      </span>
+    </button>
+  );
+}
+
+function SettingsToggleRow({
+  icon,
+  label,
+  checked,
+  onToggle,
+}: {
+  icon: ReactNode;
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      role="switch"
+      aria-checked={checked}
+      className="munim-press flex w-full items-center justify-between gap-3 rounded-2xl px-3.5 py-3 text-left text-[13px] font-medium text-[#111714] hover:bg-[#F2F1EC]"
+    >
+      <span className="flex items-center gap-3">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F2F1EC] text-[#0F3321]">
+          {icon}
+        </span>
+        <span>{label}</span>
+      </span>
+      <span
+        className={`relative flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+          checked ? 'bg-[#16A34A]' : 'bg-[#D5D1C7]'
+        }`}
+      >
+        <span
+          className={`h-5 w-5 rounded-full bg-white shadow-xs transition-transform ${
+            checked ? 'translate-x-5' : 'translate-x-0'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}
+
+function Divider() {
+  return <div className="mx-3.5 h-px bg-[#111714]/[0.055]" />;
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1 block text-xs font-medium text-[#3D4840]">{label}</label>
+      {children}
     </div>
   );
 }

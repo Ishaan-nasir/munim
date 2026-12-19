@@ -11,18 +11,21 @@ import { useEffect, useRef } from 'react';
 interface AcousticDotWaveProps {
   active?: boolean;
   audioLevel?: number;
+  theme?: 'light' | 'dark';
   className?: string;
 }
 
 export function AcousticDotWave({
   active = false,
   audioLevel = 0,
+  theme = 'light',
   className = '',
 }: AcousticDotWaveProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ active, audioLevel, smoothAmp: 0 });
+  const stateRef = useRef({ active, audioLevel, theme, smoothAmp: 0 });
   stateRef.current.active = active;
   stateRef.current.audioLevel = audioLevel;
+  stateRef.current.theme = theme;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -61,7 +64,8 @@ export function AcousticDotWave({
     const renderFrame = (timeMs: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      const { active: isLive, audioLevel: level } = stateRef.current;
+      const { active: isLive, audioLevel: level, theme: curTheme } = stateRef.current;
+      const isDark = curTheme === 'dark';
       const targetAmp = isLive ? 1 + Math.min(1.6, level * 2.8) : 0.34;
       stateRef.current.smoothAmp += (targetAmp - stateRef.current.smoothAmp) * 0.08;
       const amp = stateRef.current.smoothAmp;
@@ -75,9 +79,21 @@ export function AcousticDotWave({
         height * 0.88,
         Math.max(width * 0.44, 210),
       );
-      glow.addColorStop(0, isLive ? 'rgba(21, 128, 61, 0.22)' : 'rgba(20, 83, 45, 0.13)');
-      glow.addColorStop(0.5, isLive ? 'rgba(201, 165, 92, 0.09)' : 'rgba(201, 165, 92, 0.04)');
-      glow.addColorStop(1, 'rgba(246, 242, 234, 0)');
+      glow.addColorStop(
+        0,
+        isDark
+          ? isLive
+            ? 'rgba(74, 222, 128, 0.22)'
+            : 'rgba(200, 240, 94, 0.12)'
+          : isLive
+            ? 'rgba(21, 128, 61, 0.22)'
+            : 'rgba(20, 83, 45, 0.13)',
+      );
+      glow.addColorStop(
+        0.5,
+        isDark ? 'rgba(22, 163, 74, 0.08)' : isLive ? 'rgba(201, 165, 92, 0.09)' : 'rgba(201, 165, 92, 0.04)',
+      );
+      glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, width, height);
 
@@ -116,12 +132,22 @@ export function AcousticDotWave({
             Math.min(0.92, (0.18 + (1 - depth) * 0.58 + crest * 0.26) * edgeFade * (isLive ? 1.06 : 0.88)),
           );
 
-          // Color harmony: Deep Forest base, Luminous Emerald peaks, subtle Brass highlights on center crest
+          // Color harmony: Light uses Forest/Emerald/Brass; Dark glows in Emerald/Lime/Pearl
           let red = 15;
           let green = 51;
           let blue = 33;
-          if (crest > 0.72 && Math.abs(u) < 0.22 && r < 7) {
-            // Warm brass accent sparkle along active wave crests
+          if (isDark) {
+            if (crest > 0.68 && Math.abs(u) < 0.28 && r < 8) {
+              red = 200;
+              green = 240;
+              blue = 94;
+            } else {
+              const gMix = Math.min(1, crest * 0.9 + (1 - depth) * 0.25);
+              red = Math.round(22 + (74 - 22) * gMix);
+              green = Math.round(101 + (222 - 101) * gMix);
+              blue = Math.round(52 + (128 - 52) * gMix);
+            }
+          } else if (crest > 0.72 && Math.abs(u) < 0.22 && r < 7) {
             red = Math.round(15 + (201 - 15) * (isLive ? 0.82 : 0.52));
             green = Math.round(51 + (165 - 51) * (isLive ? 0.82 : 0.52));
             blue = Math.round(33 + (92 - 33) * (isLive ? 0.82 : 0.52));

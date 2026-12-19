@@ -15,14 +15,17 @@ import {
   History,
   LayoutDashboard,
   MessageSquareText,
+  Moon,
   Plus,
   ReceiptIndianRupee,
   Search,
   Settings,
   Star,
+  Sun,
   X,
 } from 'lucide-react';
 import type { BusinessProfile, ChatSummaryItem, HealthResponse } from '../lib/api';
+import type { MunimTheme } from '../lib/theme';
 import { MunimMark } from './MunimMark';
 
 export type NavSection =
@@ -51,6 +54,8 @@ interface AppSidebarProps {
   reviewQueueCount: number;
   pendingCount: number;
   overdueCount: number;
+  theme?: MunimTheme;
+  onToggleTheme?: () => void;
   onCloseMobile?: () => void;
 }
 
@@ -84,6 +89,8 @@ export function AppSidebar({
   reviewQueueCount,
   pendingCount,
   overdueCount,
+  theme = 'light',
+  onToggleTheme,
   onCloseMobile,
 }: AppSidebarProps) {
   const starred = chats.filter((c) => c.starred);
@@ -203,8 +210,36 @@ export function AppSidebar({
         </div>
       </div>
 
-      {/* Bottom Interactive Profile & Settings Pill + New Conversation FAB */}
+      {/* Bottom Theme Toggle + Profile & Settings Pill + New Conversation FAB */}
       <div className="border-t border-[#E4DBCA] px-3 pt-2.5 pb-4">
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="munim-press mb-2.5 flex w-full items-center justify-between rounded-2xl border border-[#DFD5C2] bg-[#FAF6EE] px-3 py-2 text-xs font-semibold text-[#161B17] hover:bg-[#EAE1D0]"
+          >
+            <span className="flex items-center gap-2">
+              {theme === 'dark' ? (
+                <Moon className="h-3.5 w-3.5 text-[#C8F05E]" />
+              ) : (
+                <Sun className="h-3.5 w-3.5 text-[#14532D]" />
+              )}
+              <span>{theme === 'dark' ? 'Dark Mode' : 'Light Mode'}</span>
+            </span>
+            <span
+              className={`relative flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                theme === 'dark' ? 'bg-[#16A34A]' : 'bg-[#D5D1C7]'
+              }`}
+            >
+              <span
+                className={`h-4 w-4 rounded-full bg-white shadow-xs transition-transform ${
+                  theme === 'dark' ? 'translate-x-4' : 'translate-x-0'
+                }`}
+              />
+            </span>
+          </button>
+        )}
         <div className="flex items-center justify-between gap-2 px-1">
           <button
             type="button"

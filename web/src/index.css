@@ -1,22 +1,54 @@
 /**
- * Feature: Munim Flagship Typography, Clean Alabaster + Deep Forest System & Motion (`web/src/index.css`)
+ * Feature: Munim Flagship Typography, Liquid Frosted Glass & Dark Mode System (`web/src/index.css`)
  * Use Cases:
  * - Clean geometric fintech sans (`Manrope` display/numerals + `Inter` UI copy) with quiet
- *   `Fraunces` serif reserved strictly for the Advisor greeting.
- * - Hardware-accelerated sideways view transitions, sliding bottom-bar pill, staggered card rises,
- *   glowing-dot bar growth, and semi-circular gauge arc sweep (all `prefers-reduced-motion` safe).
+ *   `Fraunces` serif strictly for editorial greetings & italic Voice Mode captions.
+ * - Full Apple-inspired Liquid Frosted Glass surfaces across both Light Mode and Dark Mode
+ *   (`[data-theme="dark"]`), with specular top edge highlights and obsidian-emerald depth.
+ * - Smooth spring motion: sideways view transitions, sliding nav pill, water-droplet morph,
+ *   Voice Mode rising sheet entrance, and concentric sonic ripple rings.
  */
 @import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --munim-bg: #f6f5f1;
+  --munim-rail: #f0efe9;
+  --munim-ink: #111714;
+  --munim-muted: #666c68;
+  --munim-border: rgba(17, 23, 20, 0.065);
+  --munim-glass-bg: rgba(255, 255, 255, 0.72);
+  --munim-glass-border: rgba(255, 255, 255, 0.85);
+  --munim-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 10px 30px rgba(15, 51, 33, 0.048);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --munim-bg: #070a08;
+  --munim-rail: #0d120f;
+  --munim-ink: #f3f6f3;
+  --munim-muted: #98a49c;
+  --munim-border: rgba(255, 255, 255, 0.1);
+  --munim-glass-bg: rgba(22, 27, 24, 0.62);
+  --munim-glass-border: rgba(255, 255, 255, 0.13);
+  --munim-glass-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.17),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+    0 18px 42px rgba(0, 0, 0, 0.56);
+}
 
 @layer base {
   html,
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', sans-serif;
-    background-color: #f6f5f1;
-    color: #111714;
+    background-color: var(--munim-bg);
+    color: var(--munim-ink);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 260ms ease, color 260ms ease;
   }
 
   code,
@@ -27,25 +59,22 @@
   }
 
   :focus-visible {
-    outline: 2px solid #0f3321;
+    outline: 2px solid #16a34a;
     outline-offset: 2px;
   }
 }
 
-/* Primary display & heading font: crisp geometric fintech sans (NO serif on numbers/balances) */
 .font-display {
   font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
   letter-spacing: -0.032em;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
 }
 
-/* Reserved ONLY for the quiet Claude-style Advisor greeting */
 .font-greeting {
   font-family: 'Fraunces', Georgia, serif;
   letter-spacing: -0.02em;
 }
 
-/* Crisp proportional tabular numerals for ALL ₹ currency figures */
 .font-num,
 .font-mono-tabular {
   font-family: 'Manrope', 'Inter', -apple-system, sans-serif;
@@ -57,14 +86,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Editorial Elevated Surfaces */
+/* Signature Liquid Frosted Glass Surface */
+.munim-glass {
+  background: var(--munim-glass-bg);
+  backdrop-filter: blur(24px) saturate(175%);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  border: 1px solid var(--munim-glass-border);
+  box-shadow: var(--munim-glass-shadow);
+}
+
+/* Subtle Frosted Card Surface across Dashboard & Secondary Views */
 .munim-card {
-  background-color: #ffffff;
-  border: 1px solid rgba(17, 23, 20, 0.055);
+  background: var(--munim-glass-bg);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--munim-glass-border);
   border-radius: 26px;
-  box-shadow:
-    0 8px 26px rgba(15, 51, 33, 0.042),
-    0 1px 2px rgba(15, 51, 33, 0.025);
+  box-shadow: var(--munim-glass-shadow);
 }
 
 .munim-hero-forest {
@@ -73,24 +111,35 @@
     radial-gradient(circle at 6% 96%, rgba(45, 168, 92, 0.24), transparent 46%),
     linear-gradient(155deg, #0b2d1d 0%, #12482c 52%, #195e39 100%);
   box-shadow:
-    0 20px 44px rgba(11, 45, 29, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    0 20px 44px rgba(11, 45, 29, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-theme='dark'] .munim-hero-forest {
+  background:
+    radial-gradient(circle at 90% 10%, rgba(200, 240, 94, 0.18), transparent 46%),
+    radial-gradient(circle at 10% 94%, rgba(34, 197, 94, 0.18), transparent 48%),
+    linear-gradient(155deg, rgba(11, 42, 27, 0.92) 0%, rgba(16, 62, 38, 0.88) 54%, rgba(14, 48, 30, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
 
 .munim-analytics-dark {
   background:
     radial-gradient(circle at 82% 16%, rgba(200, 240, 94, 0.12), transparent 46%),
     linear-gradient(160deg, #0f3a25 0%, #154e32 58%, #0d3220 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 
 .munim-bank-card-primary {
   background:
-    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.14), transparent 48%),
+    radial-gradient(circle at 18% 0%, rgba(255, 255, 255, 0.16), transparent 48%),
     linear-gradient(135deg, #0c3320 0%, #175736 62%, #1e6b43 100%);
   box-shadow:
     0 14px 30px rgba(12, 51, 32, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .munim-bank-card-secondary {
@@ -100,6 +149,188 @@
   box-shadow:
     0 10px 24px rgba(146, 108, 36, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+/* =====================================================================
+ * DARK MODE — Cohesive Liquid Obsidian-Emerald Remapping Across All Views
+ * ===================================================================== */
+[data-theme='dark'] .bg-\[\#F6F5F1\],
+[data-theme='dark'] .bg-\[\#F6F2EA\],
+[data-theme='dark'] .bg-\[\#F5EFE6\],
+[data-theme='dark'] .bg-\[\#F4EFE6\] {
+  background-color: #070a08 !important;
+}
+
+[data-theme='dark'] .bg-\[\#F1F0EB\],
+[data-theme='dark'] .bg-\[\#F1ECE2\],
+[data-theme='dark'] .bg-\[\#FAF6EE\] {
+  background-color: #0c120f !important;
+}
+
+[data-theme='dark'] .bg-\[\#FBF9F5\]\/95,
+[data-theme='dark'] .bg-\[\#FDFBF7\],
+[data-theme='dark'] .bg-\[\#FBF8F3\],
+[data-theme='dark'] .bg-\[\#FBF8F3\]\/95 {
+  background-color: rgba(16, 22, 19, 0.78) !important;
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+
+[data-theme='dark'] .bg-white,
+[data-theme='dark'] .bg-white\/96 {
+  background-color: rgba(24, 30, 26, 0.76) !important;
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+
+[data-theme='dark'] .bg-\[\#FAF9F6\],
+[data-theme='dark'] .bg-\[\#FAF8F4\],
+[data-theme='dark'] .bg-\[\#F7F6F2\],
+[data-theme='dark'] .bg-\[\#F2F1EC\],
+[data-theme='dark'] .bg-\[\#F8F6F1\] {
+  background-color: rgba(255, 255, 255, 0.055) !important;
+}
+
+[data-theme='dark'] .bg-\[\#E6E3DB\],
+[data-theme='dark'] .bg-\[\#EAE6DC\],
+[data-theme='dark'] .bg-\[\#EAE1D0\],
+[data-theme='dark'] .bg-\[\#E3DAC6\] {
+  background-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+[data-theme='dark'] .bg-\[\#ECFDF5\],
+[data-theme='dark'] .bg-\[\#E8F2EC\],
+[data-theme='dark'] .bg-\[\#E6F2EA\],
+[data-theme='dark'] .bg-\[\#E2EFE6\],
+[data-theme='dark'] .bg-\[\#E4F0E9\],
+[data-theme='dark'] .bg-\[\#F2F8F3\],
+[data-theme='dark'] .bg-\[\#F2F7F3\],
+[data-theme='dark'] .bg-\[\#E3F1E7\] {
+  background-color: rgba(22, 163, 74, 0.18) !important;
+  border-color: rgba(74, 222, 128, 0.2) !important;
+}
+
+[data-theme='dark'] .bg-\[\#F3E7CE\] {
+  background-color: rgba(201, 165, 92, 0.18) !important;
+  border-color: rgba(223, 194, 126, 0.22) !important;
+}
+
+[data-theme='dark'] .text-\[\#4C3209\] {
+  color: #f3d78c !important;
+}
+
+[data-theme='dark'] .text-\[\#8A5B12\] {
+  color: #dfc27e !important;
+}
+
+[data-theme='dark'] .munim-gauge-track {
+  stroke: rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme='dark'] .munim-gauge-tick-off {
+  stroke: rgba(255, 255, 255, 0.18) !important;
+}
+
+[data-theme='dark'] .bg-\[\#FEF2F2\],
+[data-theme='dark'] .bg-\[\#FEE2E2\] {
+  background-color: rgba(220, 38, 38, 0.18) !important;
+}
+
+[data-theme='dark'] .bg-\[\#FFFBEB\] {
+  background-color: rgba(217, 119, 6, 0.16) !important;
+}
+
+/* Dark Mode Ink */
+[data-theme='dark'] .text-\[\#111714\],
+[data-theme='dark'] .text-\[\#141A16\],
+[data-theme='dark'] .text-\[\#161B17\],
+[data-theme='dark'] .text-\[\#232B25\],
+[data-theme='dark'] .text-\[\#252B26\],
+[data-theme='dark'] .text-\[\#2D342E\],
+[data-theme='dark'] .text-\[\#313832\],
+[data-theme='dark'] .text-\[\#344038\],
+[data-theme='dark'] .text-\[\#3D4840\],
+[data-theme='dark'] .text-\[\#3C423E\] {
+  color: #f0f4f1 !important;
+}
+
+[data-theme='dark'] .text-\[\#4C5A50\],
+[data-theme='dark'] .text-\[\#5C625D\],
+[data-theme='dark'] .text-\[\#5D574C\],
+[data-theme='dark'] .text-\[\#666055\],
+[data-theme='dark'] .text-\[\#6B6559\],
+[data-theme='dark'] .text-\[\#6C726E\],
+[data-theme='dark'] .text-\[\#6F7570\],
+[data-theme='dark'] .text-\[\#756F63\],
+[data-theme='dark'] .text-\[\#8C8474\] {
+  color: #9ba79f !important;
+}
+
+[data-theme='dark'] .text-\[\#0F3321\],
+[data-theme='dark'] .text-\[\#14532D\] {
+  color: #c8f05e !important;
+}
+
+[data-theme='dark'] .text-\[\#15803D\] {
+  color: #4ade80 !important;
+}
+
+[data-theme='dark'] .text-\[\#C2352B\],
+[data-theme='dark'] .text-\[\#B3261E\],
+[data-theme='dark'] .text-\[\#B91C1C\] {
+  color: #f87171 !important;
+}
+
+/* Preserve crisp dark text inside luminous lime pills */
+[data-theme='dark'] .bg-\[\#C8F05E\],
+[data-theme='dark'] .bg-\[\#D7F57A\] {
+  color: #0b2216 !important;
+}
+[data-theme='dark'] .bg-\[\#C8F05E\] .text-\[\#0F3321\],
+[data-theme='dark'] .bg-\[\#D7F57A\] .text-\[\#0F3321\] {
+  color: #0b2216 !important;
+}
+
+/* Dark Mode Borders */
+[data-theme='dark'] .border-\[\#DFD5C2\],
+[data-theme='dark'] .border-\[\#E2D9C8\],
+[data-theme='dark'] .border-\[\#E2D9C7\],
+[data-theme='dark'] .border-\[\#E4DBCA\],
+[data-theme='dark'] .border-\[\#E5DEC9\],
+[data-theme='dark'] .border-\[\#EAE1D0\],
+[data-theme='dark'] .border-\[\#0F3321\]\/10,
+[data-theme='dark'] .border-\[\#0F3321\]\/12,
+[data-theme='dark'] .border-\[\#0F3321\]\/\[0\.07\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.05\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.055\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.07\],
+[data-theme='dark'] .border-\[\#111714\]\/\[0\.08\] {
+  border-color: rgba(255, 255, 255, 0.11) !important;
+}
+
+[data-theme='dark'] input,
+[data-theme='dark'] select,
+[data-theme='dark'] textarea {
+  color: #f3f6f3;
+}
+
+[data-theme='dark'] input::placeholder,
+[data-theme='dark'] textarea::placeholder {
+  color: #7d8981;
+}
+
+[data-theme='dark'] .hover\:bg-\[\#E8E1D1\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#EAE1D0\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#F3EEE4\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#EFE9DC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#E7E4DC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#F2F1EC\]:hover,
+[data-theme='dark'] .hover\:bg-\[\#FEF2F2\]:hover {
+  background-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme='dark'] .bg-\[\#F6F5F1\]\/94 {
+  background-color: rgba(12, 16, 14, 0.78) !important;
 }
 
 /* Tactile button press */
@@ -143,6 +374,42 @@
 
 .munim-slide-left {
   animation: munimSlideFromLeft 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Voice Mode rising full-screen sheet entrance */
+@keyframes munimSheetRise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.munim-sheet-rise {
+  animation: munimSheetRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Concentric sonic orb ripple rings in Voice Mode (Image 3) */
+@keyframes munimRippleRing {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.62);
+    opacity: 0.14;
+  }
+  100% {
+    transform: scale(1.76);
+    opacity: 0;
+  }
+}
+
+.munim-ripple-ring {
+  animation: munimRippleRing 2.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
 /* Staggered card rise entrance */
@@ -208,54 +475,17 @@
   animation: munimArcSweep 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Subtle voice orb pulse */
-@keyframes munimOrbPulse {
-  0% {
-    transform: scale(0.92);
-    opacity: 0.55;
-  }
-  70% {
-    transform: scale(1.42);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1.42);
-    opacity: 0;
-  }
+/* Liquid water-droplet spring curves for Mic -> Voice -> Send morph */
+.munim-droplet-move {
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 240ms ease;
 }
 
-.munim-orb-ring {
-  animation: munimOrbPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-
-@keyframes munimWaveBar {
-  0%,
-  100% {
-    transform: scaleY(0.32);
-  }
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.munim-wave-bar {
-  animation: munimWaveBar 0.85s ease-in-out infinite;
-  transform-origin: center;
-}
-
-@keyframes munimFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.munim-fade-up {
-  animation: munimFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+.munim-droplet-icon {
+  transition:
+    transform 360ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 220ms ease;
 }
 
 /* Smooth sliding tab bar pill transition */
@@ -271,19 +501,20 @@
 }
 
 .munim-scroll::-webkit-scrollbar-thumb {
-  background: #d6d3cb;
+  background: rgba(120, 124, 118, 0.35);
   border-radius: 9999px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .munim-slide-right,
   .munim-slide-left,
+  .munim-sheet-rise,
+  .munim-ripple-ring,
   .munim-rise,
   .munim-bar-grow,
   .munim-arc-sweep,
-  .munim-orb-ring,
-  .munim-wave-bar,
-  .munim-fade-up,
+  .munim-droplet-move,
+  .munim-droplet-icon,
   .munim-nav-pill {
     animation: none !important;
     transition: none !important;

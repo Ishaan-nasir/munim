@@ -380,6 +380,7 @@ export function DashboardInsightsView({
                         x2={(110 + Math.cos(ang) * r2).toFixed(1)}
                         y2={(108 + Math.sin(ang) * r2).toFixed(1)}
                         stroke={i / 28 <= safeRatio ? '#16A34A' : '#DDDAD2'}
+                        className={i / 28 <= safeRatio ? '' : 'munim-gauge-tick-off'}
                         strokeWidth={i % 7 === 0 ? '1.8' : '1.1'}
                         strokeLinecap="round"
                       />
@@ -389,6 +390,7 @@ export function DashboardInsightsView({
                     d={`M ${110 - arcRadius} 108 A ${arcRadius} ${arcRadius} 0 0 1 ${110 + arcRadius} 108`}
                     fill="none"
                     stroke="#ECEAE4"
+                    className="munim-gauge-track"
                     strokeWidth="15"
                     strokeLinecap="round"
                   />

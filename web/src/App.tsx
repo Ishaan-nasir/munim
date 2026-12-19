@@ -75,6 +75,7 @@ import {
   type WorkspaceSummary,
 } from './lib/api';
 import { type LiveVideoMode, type LiveVoiceStatus, MunimVoiceController } from './lib/live-voice';
+import { applyTheme, getInitialTheme, type MunimTheme } from './lib/theme';
 
 export function App() {
   const [authChecking, setAuthChecking] = useState(true);
@@ -84,7 +85,16 @@ export function App() {
   const [rules, setRules] = useState<ComplianceRulePack[]>([]);
 
   const [activeSection, setActiveSection] = useState<NavSection>('agent');
+  const [theme, setTheme] = useState<MunimTheme>(() => getInitialTheme());
   const [slideDir, setSlideDir] = useState<'left' | 'right' | 'none'>('none');
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  const handleToggleTheme = () => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
   const [navStack, setNavStack] = useState<NavSection[]>([]);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -678,6 +688,8 @@ export function App() {
           reviewQueueCount={reviewQueue?.totalCount ?? 0}
           pendingCount={summary?.pendingCount ?? 0}
           overdueCount={summary?.receivablesSummary.overdueCount ?? 0}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
         />
       </div>
 
@@ -705,6 +717,8 @@ export function App() {
           reviewQueueCount={reviewQueue?.totalCount ?? 0}
           pendingCount={summary?.pendingCount ?? 0}
           overdueCount={summary?.receivablesSummary.overdueCount ?? 0}
+          theme={theme}
+          onToggleTheme={handleToggleTheme}
           onCloseMobile={() => setMobileDrawerOpen(false)}
         />
       </div>
@@ -830,6 +844,10 @@ export function App() {
               lastAnalyzedInvoice={lastAnalyzedInvoice}
               liveReminderDraft={liveReminderDraft}
               onWorkspaceRefresh={() => void refreshWorkspace()}
+              userName={currentUser.name}
+              recentChats={chats.slice(0, 3)}
+              onSelectChat={(id) => void handleSelectChat(id)}
+              theme={theme}
             />
           )}
 
@@ -957,6 +975,8 @@ export function App() {
               resetting={resetting}
               onLogout={handleLogout}
               onOpenSidebarMobile={() => setMobileDrawerOpen(true)}
+              theme={theme}
+              onToggleTheme={handleToggleTheme}
             />
           )}
         </div>
@@ -1074,6 +1094,7 @@ export function App() {
 
         {(voiceStatus === 'connecting' || voiceStatus === 'listening' || voiceStatus === 'speaking') && (
           <GeminiLiveOverlay
+            theme={theme}
             voiceLabel={VOICE_OPTIONS.find((v) => v.id === voiceId)?.shortLabel ?? 'Kabir'}
             voiceStatus={voiceStatus}
             voiceDetail={voiceDetail}

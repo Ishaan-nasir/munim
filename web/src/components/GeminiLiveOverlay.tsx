@@ -1,16 +1,18 @@
 /**
- * Feature: Gemini-Mobile-Style Live Voice, Camera & Screenshare Overlay (`components/GeminiLiveOverlay.tsx`)
+ * Feature: Theme-Aware Atmospheric Voice, Camera & Screenshare Overlay (`components/GeminiLiveOverlay.tsx`)
  * Use Cases:
- * - Full-screen archival forest (`#0F3321`) + warm paper (`#F5EFE6`) + brass (`#C9A55C`) voice & vision
- *   call experience modeled on Gemini Live mobile app.
- * - Streams phone camera (`Camera` / `Flip`) or desktop screenshare (`Share Screen`) frames directly
- *   to `gemini-4-live`, shows live captions, lets the owner ask naturally or tap "Check bill now",
- *   and slides up an inline code-verified Approve/Reject bill card without leaving the call.
+ * - Rises smoothly upward from the bottom (`.munim-sheet-rise`) when starting Live Voice.
+ * - Light Mode uses softer muted twilight sage-slate (`#27372F -> #1F2D25 -> #34463A`) so Voice Mode
+ *   feels distinct without an abrupt pitch-black jump; Dark Mode uses deep obsidian-emerald
+ *   (`#060907 -> #0B120E -> #18231C`) matching the Image-3 atmospheric sonic reference.
+ * - Displays editorial mixed `Manrope` + italic `Fraunces` live captions, concentric audio-reactive
+ *   pulsating sonic orb, live Camera / Screen Share viewfinder, and inline Bill Shield Approve/Reject card.
  */
 import {
   Camera,
   CameraOff,
   CheckCircle2,
+  ChevronLeft,
   Mic,
   MicOff,
   MonitorUp,
@@ -24,9 +26,10 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import type { InvoiceRecord, StoredChatMessage } from '../lib/api';
 import type { LiveVideoMode, LiveVoiceStatus } from '../lib/live-voice';
-import { MunimMark } from './MunimMark';
+import type { MunimTheme } from '../lib/theme';
 
 interface GeminiLiveOverlayProps {
+  theme?: MunimTheme;
   voiceLabel: string;
   voiceStatus: LiveVoiceStatus;
   voiceDetail?: string;
@@ -46,7 +49,18 @@ interface GeminiLiveOverlayProps {
   onEndCall: () => Promise<void>;
 }
 
+function splitEditorialCaption(text: string): { head: string; tail: string } {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 4) return { head: text.trim(), tail: '' };
+  const cut = Math.max(2, Math.floor(words.length * 0.58));
+  return {
+    head: words.slice(0, cut).join(' '),
+    tail: words.slice(cut).join(' '),
+  };
+}
+
 export function GeminiLiveOverlay({
+  theme = 'light',
   voiceLabel,
   voiceStatus,
   voiceDetail,
@@ -81,6 +95,16 @@ export function GeminiLiveOverlay({
   const latestOwner = [...recentMessages].reverse().find((m) => m.role === 'user');
   const latestMunim = [...recentMessages].reverse().find((m) => m.role === 'assistant');
 
+  const stagePhrase =
+    latestMunim?.text ||
+    latestOwner?.text ||
+    voiceDetail ||
+    (voiceStatus === 'connecting'
+      ? 'Connecting to your live Munim advisor'
+      : 'Ask me about any bill, GST return, or overdue due');
+  const captionParts = splitEditorialCaption(stagePhrase);
+  const isDark = theme === 'dark';
+
   const handleCameraToggle = async () => {
     setVideoErr(null);
     try {
@@ -103,20 +127,7 @@ export function GeminiLiveOverlay({
         await onStartScreenShare();
       }
     } catch (err) {
-      setVideoErr(err instanceof Error ? err.message : 'Screen sharing cancelled or unavailable.');
-    }
-  };
-
-  const handleCheckNow = async () => {
-    if (checkingFrame) return;
-    setCheckingFrame(true);
-    setVideoErr(null);
-    try {
-      await onCheckFrameNow();
-    } catch (err) {
-      setVideoErr(err instanceof Error ? err.message : 'Could not verify frame.');
-    } finally {
-      setCheckingFrame(false);
+      setVideoErr(err instanceof Error ? err.message : 'Screen share cancelled or unavailable.');
     }
   };
 
@@ -126,168 +137,173 @@ export function GeminiLiveOverlay({
     onToggleMute(next);
   };
 
-  const scaleLevel = 1 + Math.min(0.45, audioLevel * 0.45);
-  const canShareScreen =
-    typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+  const handleCheckNow = async () => {
+    setCheckingFrame(true);
+    setVideoErr(null);
+    try {
+      await onCheckFrameNow();
+    } catch (err) {
+      setVideoErr(err instanceof Error ? err.message : 'Could not analyze frame.');
+    } finally {
+      setCheckingFrame(false);
+    }
+  };
+
+  const handleDecide = async (decision: 'APPROVED' | 'REJECTED') => {
+    if (!liveVerifiedInvoice || deciding) return;
+    setDeciding(true);
+    try {
+      await onDecision(liveVerifiedInvoice.id, decision);
+    } finally {
+      setDeciding(false);
+    }
+  };
+
+  const coreScale = 1 + Math.min(0.28, audioLevel * 0.45);
+  const statusLabel =
+    voiceStatus === 'speaking'
+      ? 'Speaking'
+      : voiceStatus === 'connecting'
+        ? 'Connecting'
+        : muted
+          ? 'Muted'
+          : 'Listening';
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Munim Live Voice and Vision"
-      className="fixed inset-0 z-50 flex flex-col justify-between bg-gradient-to-b from-[#0C2618] via-[#0F3321] to-[#133E28] text-[#F5EFE6]"
+      className="munim-sheet-rise fixed inset-0 z-[90] flex flex-col overflow-hidden text-[#F5F7F5]"
+      style={{
+        background: isDark
+          ? 'radial-gradient(circle at 50% 82%, rgba(212, 232, 180, 0.24) 0%, rgba(17, 29, 22, 0.72) 34%, #060907 72%)'
+          : 'radial-gradient(circle at 50% 82%, rgba(226, 238, 212, 0.34) 0%, rgba(47, 68, 56, 0.85) 38%, #223128 78%)',
+      }}
     >
-      {/* Top Bar */}
-      <div className="flex items-center justify-between px-4 pt-4 pb-2 sm:px-6">
-        <div className="flex items-center gap-2.5">
-          <MunimMark size={28} />
-          <div>
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <span>Munim · {voiceLabel}</span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#C9A55C]/20 px-2 py-0.5 text-[10px] font-semibold text-[#F0D69A]">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#34D399]" />
-                {voiceStatus === 'connecting'
-                  ? 'Connecting'
-                  : voiceStatus === 'speaking'
-                    ? 'Speaking'
-                    : muted
-                      ? 'Muted'
-                      : voiceDetail || 'Live'}
-              </span>
-            </div>
-            <div className="text-[11px] text-[#B8D4C2]">
-              Gemini 4 Live · Point camera or share screen to verify any bill by voice
-            </div>
+      {/* Minimal Top Bar (Image 3 rhythm) */}
+      <div className="relative z-10 flex items-center justify-between px-4 pt-5 pb-2 sm:px-6">
+        <button
+          type="button"
+          onClick={() => void onEndCall()}
+          aria-label="Close voice mode"
+          className="munim-press flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl hover:bg-white/20"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+
+        <div className="text-center">
+          <div className="flex items-center justify-center gap-1.5 text-[15px] text-white">
+            <span className="font-display font-semibold">{voiceLabel}</span>
+            <span className="font-greeting italic text-white/75">Live</span>
           </div>
+          <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#C8F05E]/90">
+            {statusLabel}
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => (videoMode === 'camera' ? void onFlipCamera() : void handleCameraToggle())}
+          aria-label="Toggle or flip camera"
+          className="munim-press flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white backdrop-blur-xl hover:bg-white/20"
+        >
+          {videoMode === 'camera' ? (
+            <RefreshCw className="h-4.5 w-4.5" />
+          ) : (
+            <Camera className="h-4.5 w-4.5" />
+          )}
+        </button>
       </div>
 
-      {/* Main Live Stage: Viewfinder OR Dot-Wave Visualizer */}
-      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-3">
+      {/* Main Live Stage: Editorial Mixed Typography OR Camera/Screen Viewfinder */}
+      <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center px-6 py-4">
         {videoErr && (
-          <div className="mb-3 rounded-xl border border-[#F5C6C3]/40 bg-[#B3261E]/25 px-3 py-1.5 text-xs text-[#FEE2E2]">
+          <div className="mb-3 rounded-full border border-[#F87171]/40 bg-[#B3261E]/30 px-4 py-1.5 text-xs text-[#FEE2E2] backdrop-blur-md">
             {videoErr}
           </div>
         )}
 
         {videoMode !== 'none' && videoStream ? (
-          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-[#C9A55C]/40 bg-black/50 shadow-2xl">
+          <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-white/20 bg-black/40 shadow-2xl">
             <video
               ref={videoRef}
               autoPlay
               playsInline
               muted
-              className="aspect-[3/4] max-h-[48dvh] w-full object-cover sm:aspect-video"
+              className="aspect-[3/4] max-h-[44dvh] w-full object-cover sm:aspect-video"
             />
-            {/* Brass corner viewfinder brackets */}
-            <div className="pointer-events-none absolute inset-4 rounded-2xl border border-dashed border-[#C9A55C]/45" />
+            <div className="pointer-events-none absolute inset-4 rounded-2xl border border-dashed border-[#C8F05E]/45" />
             <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 px-3">
               <button
                 type="button"
                 disabled={checkingFrame}
                 onClick={() => void handleCheckNow()}
-                className="inline-flex items-center gap-2 rounded-full bg-[#F5EFE6] px-4 py-2 text-xs font-bold text-[#0F3321] shadow-lg transition-transform hover:scale-105 disabled:opacity-60"
+                className="munim-press inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#0F3321] shadow-lg disabled:opacity-60"
               >
-                <ScanSearch className="h-4 w-4 text-[#14532D]" />
-                <span>{checkingFrame ? 'Running BigInt Checks…' : 'Check this bill now'}</span>
+                <ScanSearch className="h-4 w-4" />
+                <span>{checkingFrame ? 'Running BigInt checks…' : 'Check this bill'}</span>
               </button>
-              {videoMode === 'camera' && (
-                <button
-                  type="button"
-                  onClick={() => void onFlipCamera()}
-                  title="Flip camera"
-                  aria-label="Flip camera"
-                  className="flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-[#F5EFE6] backdrop-blur-md hover:bg-black/80"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                </button>
-              )}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center">
-            <div className="relative flex h-40 w-40 items-center justify-center">
-              <span
-                className="absolute inset-0 rounded-full bg-[#C9A55C]/20 blur-xl transition-transform duration-150"
-                style={{ transform: `scale(${scaleLevel})` }}
-              />
-              <span
-                className="relative flex h-24 w-24 items-center justify-center rounded-full border border-[#C9A55C]/50 bg-[#14532D] shadow-2xl transition-transform duration-150"
-                style={{ transform: `scale(${1 + Math.min(0.22, audioLevel * 0.22)})` }}
-              >
-                <MunimMark size={44} />
-              </span>
-            </div>
-            <p className="mt-4 max-w-sm text-center text-sm font-medium text-[#E3EFE6]">
-              Ask naturally in Hindi or English — or tap <strong>Camera</strong> below to show me a supplier bill.
-            </p>
+          <div className="mx-auto max-w-lg text-center">
+            {latestOwner && latestMunim && (
+              <p className="mb-4 text-xs font-medium text-white/55">
+                “{latestOwner.text.slice(0, 90)}”
+              </p>
+            )}
+            <h2 className="text-[28px] leading-[1.24] tracking-tight text-white sm:text-[36px]">
+              <span className="font-display font-semibold">{captionParts.head}</span>
+              {captionParts.tail && (
+                <>
+                  {' '}
+                  <span className="font-greeting font-normal italic text-white/75">
+                    {captionParts.tail}
+                  </span>
+                </>
+              )}
+            </h2>
           </div>
         )}
 
-        {/* Live Captions Strip */}
-        {(latestOwner || latestMunim) && (
-          <div className="mt-4 w-full max-w-lg space-y-1.5 rounded-2xl border border-white/10 bg-black/25 px-4 py-3 text-xs backdrop-blur-md">
-            {latestOwner && (
-              <div className="line-clamp-2 text-[#C9A55C]">
-                <span className="font-semibold">You:</span> {latestOwner.text}
-              </div>
-            )}
-            {latestMunim && (
-              <div className="line-clamp-3 text-[#F5EFE6]">
-                <span className="font-semibold text-[#6EE7B7]">Munim:</span> {latestMunim.text}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Inline Code-Verified Approve/Reject Drawer inside Live Call */}
+        {/* Inline Code-Verified Approve/Reject Card */}
         {liveVerifiedInvoice && (
-          <div className="mt-3 w-full max-w-lg rounded-2xl border border-[#DFD5C2] bg-[#FBF8F3] p-4 text-[#161B17] shadow-2xl">
+          <div className="mt-5 w-full max-w-lg rounded-[26px] border border-white/20 bg-[#121B16]/85 p-4 text-white shadow-2xl backdrop-blur-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2.5">
                 {liveVerifiedInvoice.verdict.tier === 'LOW' ? (
-                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
+                  <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#4ADE80]" />
                 ) : (
-                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#B3261E]" />
+                  <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#F87171]" />
                 )}
                 <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#5D574C]">
-                    {liveVerifiedInvoice.verdict.tier} RISK · SCORE {liveVerifiedInvoice.verdict.score}/100
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-white/60">
+                    {liveVerifiedInvoice.verdict.tier} RISK · {liveVerifiedInvoice.verdict.score}/100
                   </div>
-                  <div className="text-sm font-bold text-[#161B17]">
+                  <div className="font-display text-sm font-bold text-white">
                     {liveVerifiedInvoice.supplierName} · #{liveVerifiedInvoice.invoiceNumberRaw}
                   </div>
-                  <div className="mt-0.5 text-xs text-[#3D4840]">
-                    {liveVerifiedInvoice.explanation.hi}
+                  <div className="font-num mt-0.5 text-xs text-white/75">
+                    {liveVerifiedInvoice.grandTotalFormatted}
+                    {liveVerifiedInvoice.explanation?.en
+                      ? ` — ${liveVerifiedInvoice.explanation.en}`
+                      : ''}
                   </div>
                 </div>
               </div>
-              <div className="shrink-0 text-right tabular-nums text-sm font-bold text-[#14532D]">
-                {liveVerifiedInvoice.grandTotalFormatted}
-              </div>
+              <button
+                type="button"
+                onClick={onDismissVerifiedCard}
+                className="text-xs text-white/55 hover:text-white"
+              >
+                Dismiss
+              </button>
             </div>
-
             {liveVerifiedInvoice.status === 'PENDING_APPROVAL' ? (
-              <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onDismissVerifiedCard}
-                  className="rounded-xl px-3 py-1.5 text-xs font-medium text-[#5D574C] hover:bg-[#EAE1D0]"
-                >
-                  Dismiss
-                </button>
+              <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   disabled={deciding}
-                  onClick={async () => {
-                    setDeciding(true);
-                    try {
-                      await onDecision(liveVerifiedInvoice.id, 'REJECTED');
-                    } finally {
-                      setDeciding(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#B3261E] px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                  onClick={() => void handleDecide('REJECTED')}
+                  className="munim-press flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#B91C1C] py-2 text-xs font-semibold text-white"
                 >
                   <XCircle className="h-3.5 w-3.5" />
                   Reject
@@ -295,75 +311,91 @@ export function GeminiLiveOverlay({
                 <button
                   type="button"
                   disabled={deciding}
-                  onClick={async () => {
-                    setDeciding(true);
-                    try {
-                      await onDecision(liveVerifiedInvoice.id, 'APPROVED');
-                    } finally {
-                      setDeciding(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#14532D] px-3.5 py-1.5 text-xs font-semibold text-[#F5EFE6] disabled:opacity-50"
+                  onClick={() => void handleDecide('APPROVED')}
+                  className="munim-press flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C8F05E] py-2 text-xs font-bold text-[#0F3321]"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Approve
                 </button>
               </div>
             ) : (
-              <div className="mt-2 flex items-center justify-between text-xs font-semibold text-[#15803D]">
-                <span>Decision saved: {liveVerifiedInvoice.status}</span>
-                <button type="button" onClick={onDismissVerifiedCard} className="underline">
-                  Hide
-                </button>
+              <div className="mt-2.5 text-xs font-semibold text-[#C8F05E]">
+                Decision recorded: {liveVerifiedInvoice.status}
               </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Gemini Live Bottom 4-Button Control Dock */}
-      <div className="relative z-10 flex flex-col items-center pb-7 pt-2">
-        <div className="munim-dot-wave is-live pointer-events-none absolute inset-x-0 bottom-0 h-24 opacity-40" />
-        <div className="relative flex items-center gap-3 rounded-full border border-white/15 bg-[#0A2014]/85 px-4 py-2.5 shadow-2xl backdrop-blur-md">
+      {/* Bottom Atmospheric Concentric Pulsating Orb + Compact Glass Controls (Image 3) */}
+      <div
+        className="relative z-10 flex flex-col items-center px-4 pb-8 pt-2"
+        style={{ paddingBottom: 'max(2rem, env(safe-area-inset-bottom))' }}
+      >
+        {/* Concentric Sonic Ripple Orb */}
+        <div className="relative mb-7 flex h-36 w-36 items-center justify-center">
+          {[0, 0.7, 1.4, 2.1].map((delay) => (
+            <span
+              key={delay}
+              className="munim-ripple-ring absolute h-20 w-20 rounded-full border border-white/30"
+              style={{ animationDelay: `${delay}s` }}
+            />
+          ))}
+          <span
+            className="absolute h-28 w-28 rounded-full bg-white/15 blur-xl transition-transform duration-150"
+            style={{ transform: `scale(${coreScale * 1.05})` }}
+          />
+          <span
+            className="relative flex h-16 w-16 items-center justify-center rounded-full border-2 border-white/55 shadow-[0_0_40px_rgba(255,255,255,0.45)] transition-transform duration-150"
+            style={{
+              transform: `scale(${coreScale})`,
+              background:
+                'radial-gradient(circle at 38% 32%, #FFFFFF 0%, #E7F5CE 34%, #3E7B52 74%, #0F2318 100%)',
+            }}
+          >
+            <span className="h-5 w-5 rounded-full bg-white/90 blur-[2px]" />
+          </span>
+        </div>
+
+        {/* Clean Frosted Action Bar */}
+        <div className="flex items-center justify-center gap-3 rounded-full border border-white/15 bg-white/[0.08] px-3 py-2 backdrop-blur-2xl">
           <button
             type="button"
             onClick={() => void handleCameraToggle()}
-            aria-label={videoMode === 'camera' ? 'Turn camera off' : 'Turn camera on'}
-            title={videoMode === 'camera' ? 'Camera Off' : 'Live Camera'}
-            className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+            title="Toggle camera"
+            aria-label={videoMode === 'camera' ? 'Stop camera' : 'Start camera'}
+            className={`munim-press flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
               videoMode === 'camera'
-                ? 'bg-[#F5EFE6] text-[#0F3321]'
-                : 'bg-white/10 text-[#F5EFE6] hover:bg-white/20'
+                ? 'bg-[#C8F05E] text-[#0F3321]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             {videoMode === 'camera' ? <CameraOff className="h-5 w-5" /> : <Camera className="h-5 w-5" />}
           </button>
 
-          {canShareScreen && (
-            <button
-              type="button"
-              onClick={() => void handleScreenToggle()}
-              aria-label={videoMode === 'screen' ? 'Stop screen share' : 'Share screen'}
-              title={videoMode === 'screen' ? 'Stop sharing screen' : 'Share screen'}
-              className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
-                videoMode === 'screen'
-                  ? 'bg-[#F5EFE6] text-[#0F3321]'
-                  : 'bg-white/10 text-[#F5EFE6] hover:bg-white/20'
-              }`}
-            >
-              <MonitorUp className="h-5 w-5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => void handleScreenToggle()}
+            title="Share screen"
+            aria-label={videoMode === 'screen' ? 'Stop screen share' : 'Share screen'}
+            className={`munim-press flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
+              videoMode === 'screen'
+                ? 'bg-[#C8F05E] text-[#0F3321]'
+                : 'bg-white/12 text-white hover:bg-white/22'
+            }`}
+          >
+            <MonitorUp className="h-5 w-5" />
+          </button>
 
           <button
             type="button"
             onClick={handleMuteToggle}
-            aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
             title={muted ? 'Unmute' : 'Mute'}
-            className={`flex h-12 w-12 items-center justify-center rounded-full transition-colors ${
+            aria-label={muted ? 'Unmute microphone' : 'Mute microphone'}
+            className={`munim-press flex h-11 w-11 items-center justify-center rounded-full transition-colors ${
               muted
-                ? 'bg-[#FDE68A] text-[#161B17]'
-                : 'bg-white/10 text-[#F5EFE6] hover:bg-white/20'
+                ? 'bg-[#F59E0B] text-[#111714]'
+                : 'bg-white/12 text-white hover:bg-white/22'
             }`}
           >
             {muted ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
@@ -372,9 +404,9 @@ export function GeminiLiveOverlay({
           <button
             type="button"
             onClick={() => void onEndCall()}
+            title="End call & view full transcript"
             aria-label="End live voice call"
-            title="End call & save transcript to chat"
-            className="flex h-12 w-14 items-center justify-center rounded-full bg-[#B3261E] text-white shadow-lg transition-colors hover:bg-[#961F18]"
+            className="munim-press flex h-11 w-11 items-center justify-center rounded-full bg-[#DC2626] text-white hover:bg-[#B91C1C]"
           >
             <PhoneOff className="h-5 w-5" />
           </button>
