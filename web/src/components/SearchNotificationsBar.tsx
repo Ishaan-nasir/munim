@@ -572,7 +572,7 @@ export function NotificationsBellPopover({
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />
-          <div className="munim-glass-heavy munim-modal-pop fixed inset-x-3 top-16 z-50 rounded-3xl border border-[#111714]/12 p-2.5 shadow-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80">
+          <div className="munim-modal-pop fixed inset-x-3 top-16 z-50 rounded-3xl border border-[#111714]/12 bg-[#FBF9F5]/[0.97] p-2.5 shadow-2xl backdrop-blur-2xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-80">
             <div className="flex items-center justify-between px-2.5 py-1.5">
               <span className="text-xs font-bold text-[#111714]">Alerts ({alerts.length})</span>
               <button

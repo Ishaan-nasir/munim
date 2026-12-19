@@ -243,7 +243,7 @@ export function DocumentsReviewView({
         <div className={`munim-accordion ${samplesOpen ? 'is-open' : ''}`}>
           <div>
             <div className="mt-2 flex flex-wrap gap-1.5 pt-1">
-              {samples.slice(0, 8).map((s) => (
+              {samples.map((s) => (
                 <button
                   key={s.id}
                   type="button"

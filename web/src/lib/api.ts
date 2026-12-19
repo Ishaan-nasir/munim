@@ -361,6 +361,7 @@ export interface AdvisorAnswer {
   reminderDraft?: PaymentReminderDraft;
   savedBrainFact?: BrainFact;
   clarifyingQuestion?: ClarifyingQuestion;
+  clarifyingQuestions?: ClarifyingQuestion[];
   modelUsed: string;
   source: 'gemini_grounded' | 'deterministic_fallback';
   toolUsed: string;

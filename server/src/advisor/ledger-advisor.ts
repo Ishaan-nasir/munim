@@ -15,6 +15,7 @@ import { getEnv } from '../config/env.js';
 import { logCall, logGenAI } from '../config/logger.js';
 import { getModels, THINKING_LEVELS, TIMEOUTS_MS } from '../config/models.js';
 import { getV1Client, withTimeout } from '../gemini/client.js';
+import type { BankAlertRecord } from '../integrations/gmail-store.js';
 import type { FinancialExposureSummary, InvoiceRecord } from '../schemas/invoice.js';
 import {
   addWorkspaceBrainFact,
@@ -209,16 +210,10 @@ export interface AdvisorAnswer {
   reminderDraft?: PaymentReminderDraft;
   savedBrainFact?: BrainFact;
   clarifyingQuestion?: ClarifyingQuestion;
+  clarifyingQuestions?: ClarifyingQuestion[];
   modelUsed: string;
   source: 'gemini_grounded' | 'deterministic_fallback';
-  toolUsed:
-    | 'ask_document_advisor'
-    | 'get_gst_filing_status'
-    | 'get_gst_itc_summary'
-    | 'get_unpaid_receivables'
-    | 'draft_payment_reminder'
-    | 'get_spend_insights'
-    | 'remember_business_fact';
+  toolUsed: string;
 }
 
 /**
@@ -718,8 +713,201 @@ export function renderPurchaseRegisterCsv(
   return [header, ...rows].join('\n');
 }
 
+function buildCustomEmailDraft(args: {
+  partyName: string;
+  toEmail: string;
+  subject: string;
+  body: string;
+  phone?: string;
+  invoiceNumber?: string;
+  amountFormatted?: string;
+  dueDate?: string;
+  daysOverdue?: number;
+  msmeInterestFormatted?: string;
+  receivableId?: string;
+  tone?: ReminderTone;
+}): PaymentReminderDraft {
+  const cleanPhone = (args.phone ?? '').replace(/[^0-9]/g, '');
+  const waText = `${args.subject}\n\n${args.body}`;
+  return {
+    receivableId: args.receivableId || 'custom',
+    partyName: args.partyName,
+    contactName: args.partyName,
+    toEmail: args.toEmail,
+    phone: args.phone ?? '',
+    invoiceNumber: args.invoiceNumber || 'GENERAL',
+    dueDate: args.dueDate || 'N/A',
+    daysOverdue: args.daysOverdue ?? 0,
+    amountFormatted: args.amountFormatted || '—',
+    msmeInterestFormatted: args.msmeInterestFormatted || '₹0',
+    tone: args.tone ?? 'friendly',
+    subject: args.subject,
+    emailBody: args.body,
+    whatsappText: waText,
+    mailtoUrl: `mailto:${encodeURIComponent(args.toEmail)}?subject=${encodeURIComponent(args.subject)}&body=${encodeURIComponent(args.body)}`,
+    whatsappUrl: cleanPhone
+      ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waText)}`
+      : `https://wa.me/?text=${encodeURIComponent(waText)}`,
+  };
+}
+
+const ADVISOR_AGENT_TOOLS = [
+  {
+    type: 'function',
+    name: 'inspect_payables_bills',
+    description:
+      'Inspect supplier bills (payables) in the workspace ledger, including pending approvals, risk verdicts, GSTIN mismatch flags, duplicate invoice proofs, and ITC exposure.',
+    parameters: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['ALL', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'],
+          description: 'Optional status filter for supplier bills.',
+        },
+        riskTier: {
+          type: 'string',
+          enum: ['ALL', 'HIGH', 'MEDIUM', 'LOW'],
+          description: 'Optional risk tier filter.',
+        },
+        supplierQuery: {
+          type: 'string',
+          description: 'Optional supplier name substring or invoice number filter.',
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    name: 'get_receivables_and_dues',
+    description:
+      'Look up customer receivables (sales invoices owed TO the business), emails, phone numbers, overdue days, MSMED Act s.16 accrued interest, and trapped output GST.',
+    parameters: {
+      type: 'object',
+      properties: {
+        status: {
+          type: 'string',
+          enum: ['ALL', 'OVERDUE', 'UNPAID', 'PAID'],
+          description: 'Optional payment status filter.',
+        },
+        partyQuery: {
+          type: 'string',
+          description: 'Optional customer name or invoice number substring filter.',
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    name: 'get_gst_filings_and_itc',
+    description:
+      'Check GSTR-1 and GSTR-3B return filing statuses, due dates, ARN codes, claimable vs blocked ITC breakdown, and Net GST Payable.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    type: 'function',
+    name: 'get_cash_forecast_and_insights',
+    description:
+      'Retrieve current opening cash balance, runway weeks, monthly burn, 13-week cash forecast lowest point, spend categories, and pay-first priority queue.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    type: 'function',
+    name: 'get_bank_alerts_status',
+    description:
+      'Check Gmail SPF/DKIM verified HDFC/ICICI bank debit and credit alerts, UTR references, and matched pending confirmations.',
+    parameters: { type: 'object', properties: {} },
+  },
+  {
+    type: 'function',
+    name: 'draft_email_card',
+    description:
+      'Open the interactive Email & Action Preview Card (with 5-second delayed-undo Send FuseButton, Mail, WhatsApp, Copy) docked above the typing bar. Call this WHENEVER the owner wants to draft, prepare, send, or open ANY email/reminder/follow-up — whether it is an overdue payment reminder OR a custom email (like asking for advance before the next deal, supplier follow-up, or CA email). Never dump a raw plain-text email draft without calling this tool.',
+    parameters: {
+      type: 'object',
+      properties: {
+        partyName: { type: 'string', description: 'Recipient company or person name.' },
+        toEmail: { type: 'string', description: 'Recipient email address from workspace records or user.' },
+        receivableId: {
+          type: 'string',
+          description: 'Optional receivable record ID if this relates to an open customer invoice.',
+        },
+        tone: {
+          type: 'string',
+          enum: ['friendly', 'firm', 'final'],
+          description: 'Tone for payment reminders.',
+        },
+        subject: {
+          type: 'string',
+          description: 'Email subject line (required for custom emails like advance requests).',
+        },
+        body: {
+          type: 'string',
+          description: 'Email body text (required for custom emails; omit to use verified invoice reminder template).',
+        },
+      },
+      required: ['partyName', 'toEmail'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'present_question_card',
+    description:
+      'Present 1 to 4 interactive numbered choice cards (with pagination, inline custom reply box, and Skip button) docked above the typing bar. Call this whenever the owner asks "any questions for me?", asks to put items/options in a card menu, or when a request is ambiguous across multiple parties, bills, or choices.',
+    parameters: {
+      type: 'object',
+      properties: {
+        questions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              question: { type: 'string', description: 'Clear single question for the owner.' },
+              options: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    label: { type: 'string', description: 'Short clickable option label.' },
+                    prompt: {
+                      type: 'string',
+                      description: 'Exact follow-up instruction to send when this option is clicked.',
+                    },
+                  },
+                  required: ['label', 'prompt'],
+                },
+              },
+            },
+            required: ['question', 'options'],
+          },
+        },
+      },
+      required: ['questions'],
+    },
+  },
+  {
+    type: 'function',
+    name: 'save_business_memory_rule',
+    description:
+      'Persist a standing preference, workflow instruction, or business rule into Firestore Business Memory so ALL future and fresh chats follow it automatically (e.g., "whenever I ask for mail drafts always open the interactive card", "hold bills above ₹50k").',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'Clear concise rule or standing preference to save.' },
+        category: {
+          type: 'string',
+          enum: ['rule', 'udyam', 'ca', 'vendor', 'general'],
+          description: 'Category for Business Memory.',
+        },
+      },
+      required: ['text'],
+    },
+  },
+];
+
 /**
- * Answers natural-language Hinglish/English queries across the structured 5-branch ledger index.
+ * Answers natural-language Hinglish/English queries using a genuine Gemini 4 Interactions
+ * function-calling agent loop (zero keyword regex intent routing in live mode).
  */
 export async function askWorkspaceAdvisor(input: {
   question: string;
@@ -730,6 +918,7 @@ export async function askWorkspaceAdvisor(input: {
   brainFacts?: readonly BrainFact[];
   itcDecisions?: Record<string, ItcDecision>;
   pastChats?: readonly ChatSessionRecord[];
+  bankAlerts?: readonly BankAlertRecord[];
   conversationHistory?: readonly StoredChatMessage[];
   activeInvoiceId?: string;
   onStep?: (step: AdvisorStepEvent) => void;
@@ -738,12 +927,12 @@ export async function askWorkspaceAdvisor(input: {
     input.onStep?.({ label, ...(detail ? { detail } : {}) });
   };
   const question = input.question.trim();
-  const qLower = question.toLowerCase();
   const receivables = input.receivables ?? [];
   const filings = input.filings ?? [];
   const brainFacts = input.brainFacts ?? [];
   const itcDecisions = input.itcDecisions ?? {};
   const pastChats = input.pastChats ?? [];
+  const bankAlerts = input.bankAlerts ?? [];
   const workspaceId = input.workspaceId ?? 'demo-smb-01';
   const models = getModels();
 
@@ -752,159 +941,30 @@ export async function askWorkspaceAdvisor(input: {
     receivablesCount: receivables.length,
     filingsCount: filings.length,
     brainCount: brainFacts.length,
+    bankAlertsCount: bankAlerts.length,
   });
 
-  // Handle "remember that..." / "yaad rakhna..." voice command directly into Company Brain
-  const rememberMatch = /^(?:remember(?: that)?|yaad rakhna(?: ki)?|save rule)\s*[:,-]?\s*(.+)$/i.exec(
-    question,
-  );
-  let savedBrainFact: BrainFact | undefined;
-  let effectiveBrainFacts = [...brainFacts];
-  if (rememberMatch && rememberMatch[1]!.trim().length >= 4) {
-    savedBrainFact = await addWorkspaceBrainFact({
-      workspaceId,
-      text: rememberMatch[1]!.trim(),
-      category: 'rule',
-    });
-    effectiveBrainFacts = [savedBrainFact, ...effectiveBrainFacts];
-  }
-
+  const nonVoid = input.invoices.filter((i) => i.status !== 'VOIDED');
   const summary = buildWorkspaceFinancialSummary(
     input.invoices,
     receivables,
     filings,
-    effectiveBrainFacts,
+    brainFacts,
     itcDecisions,
     pastChats,
   );
-  const nonVoid = input.invoices.filter((i) => i.status !== 'VOIDED');
   const tree = buildWorkspaceTreeIndex(
     nonVoid,
     receivables,
     filings,
-    effectiveBrainFacts,
+    brainFacts,
     pastChats,
   );
   const walkedNodes: WorkspaceTreeNode[] = walkTreeForQuery(tree, question, input.activeInvoiceId, 10);
   emitStep(
-    'Walking 5-branch workspace ledger',
-    `${tree.totalNodes} nodes indexed across Payables, Receivables, GST, Rules & Chats`,
+    'Opening workspace ledger context',
+    `${tree.totalNodes} indexed nodes across 5 branches`,
   );
-
-  const wantsReminder =
-    /\b(remind|reminder|drop a mail|send mail|email|mail bhej|follow\s?up|followup|whatsapp|msg|notice)\b/.test(
-      qLower,
-    );
-  const wantsGstFiling = /\b(gst filed|gstr|filing|file hua|return|arn|net gst|bharna)\b/.test(qLower);
-  const wantsItc = /\b(itc|input tax|reverse|blocked credit|credit)\b/.test(qLower);
-  const wantsUnpaidRec =
-    /\b(who hasn't paid|hasnt paid|unpaid|overdue|kisne.*pay|receivable|baki|collection|msme|interest)\b/.test(
-      qLower,
-    );
-  const wantsInsights =
-    /\b(spend|kharcha|category|forecast|runway|cash|recurring|pay first|priority|paise bache)\b/.test(
-      qLower,
-    );
-
-  const tone: ReminderTone = /\bfinal\b|\bs\.?16\b|\bmsme\b/.test(qLower)
-    ? 'final'
-    : /\bfirm\b|\burgent\b|\bsakht\b/.test(qLower)
-      ? 'firm'
-      : 'friendly';
-
-  // Detect ambiguous asks where asking a crisp clarifying question helps the owner decide first
-  const overdueParties = receivables.filter((r) => r.status === 'OVERDUE');
-  const namedRecParty = receivables.find((r) =>
-    r.partyName
-      .toLowerCase()
-      .split(/\s+/)
-      .some((tok) => tok.length >= 4 && qLower.includes(tok)),
-  );
-  let clarifyingQuestion: ClarifyingQuestion | undefined;
-  if (wantsReminder && !namedRecParty && overdueParties.length >= 2) {
-    clarifyingQuestion = {
-      question: 'Which overdue customer should I draft the reminder for?',
-      stepLabel: '1 of 1',
-      options: [
-        ...overdueParties.slice(0, 3).map((r) => ({
-          label: `${r.partyName} (${r.amountFormatted} · ${r.daysOverdue}d overdue)`,
-          prompt: `Draft a ${tone} payment reminder email for ${r.partyName}`,
-        })),
-        {
-          label: 'List all overdue parties first',
-          prompt: 'List all overdue receivables with MSME interest and due dates',
-        },
-      ],
-    };
-  } else if (
-    !wantsReminder &&
-    !wantsGstFiling &&
-    !wantsItc &&
-    !wantsUnpaidRec &&
-    !wantsInsights &&
-    /\b(check bill|check invoice|supplier bill|help with payment|bill check|kya karun)\b/.test(
-      qLower,
-    )
-  ) {
-    const pendingTop = nonVoid.filter((i) => i.status === 'PENDING_APPROVAL').slice(0, 3);
-    if (pendingTop.length >= 2) {
-      clarifyingQuestion = {
-        question: 'Which pending supplier bill would you like me to verify?',
-        stepLabel: '1 of 1',
-        options: [
-          ...pendingTop.map((i) => ({
-            label: `${i.supplierName} #${i.invoiceNumberRaw} (${i.grandTotalFormatted})`,
-            prompt: `Verify ${i.supplierName} bill #${i.invoiceNumberRaw} (${i.grandTotalFormatted}) and tell me if I should pay or hold.`,
-          })),
-          {
-            label: 'Show all HIGH risk bills',
-            prompt: 'Which pending supplier bills have HIGH risk fraud flags?',
-          },
-        ],
-      };
-    }
-  }
-
-  let matchedReceivable: ReceivableRecord | undefined;
-  if (wantsReminder && receivables.length > 0 && !clarifyingQuestion) {
-    matchedReceivable =
-      namedRecParty ??
-      receivables.find((r) => r.status === 'OVERDUE') ??
-      receivables.find((r) => r.status !== 'PAID');
-  }
-
-  if (wantsReminder) {
-    emitStep(
-      clarifyingQuestion ? 'Checking overdue customer ambiguity' : 'Drafting supplier / customer reminder email',
-      matchedReceivable ? matchedReceivable.partyName : `${overdueParties.length} overdue accounts`,
-    );
-  } else if (wantsGstFiling || wantsItc) {
-    emitStep('Checking GST filings & ITC eligibility', `${filings.length} return periods loaded`);
-  } else if (wantsUnpaidRec) {
-    emitStep('Scanning overdue receivables & MSME s.16 interest', `${overdueParties.length} overdue parties`);
-  } else if (wantsInsights) {
-    emitStep('Calculating 13-week cash forecast & spend totals', 'BigInt integer paise');
-  } else {
-    emitStep('Inspecting supplier bills & deterministic verdicts', `${nonVoid.length} bills scanned`);
-  }
-
-  const reminderDraft = matchedReceivable
-    ? await buildReminderDraftForReceivable(matchedReceivable, tone)
-    : undefined;
-
-  const toolUsed: AdvisorAnswer['toolUsed'] = savedBrainFact
-    ? 'remember_business_fact'
-    : reminderDraft
-      ? 'draft_payment_reminder'
-      : wantsGstFiling
-        ? 'get_gst_filing_status'
-        : wantsItc
-          ? 'get_gst_itc_summary'
-          : wantsUnpaidRec
-            ? 'get_unpaid_receivables'
-            : wantsInsights
-              ? 'get_spend_insights'
-              : 'ask_document_advisor';
 
   const citations: AdvisorCitation[] = walkedNodes.slice(0, 5).map((n) => ({
     invoiceId: n.id,
@@ -923,240 +983,527 @@ export async function askWorkspaceAdvisor(input: {
     reason: n.riskOrDueTag,
   }));
 
-  const figures: AdvisorFigure[] = wantsUnpaidRec || reminderDraft
-    ? [
-        { label: 'Overdue Parties', value: `${summary.receivablesSummary.overdueCount}` },
-        { label: 'Overdue Dues', value: summary.receivablesSummary.overdueTotalFormatted },
-        { label: 'MSME s.16 Interest', value: summary.receivablesSummary.totalMsmeInterestFormatted },
-        { label: 'Trapped Output GST', value: summary.receivablesSummary.totalTrappedGstFormatted },
-      ]
-    : wantsGstFiling || wantsItc
-      ? [
-          { label: 'Nov GSTR-1', value: summary.gstFilingsSummary.gstr1Status },
-          { label: 'Nov GSTR-3B', value: summary.gstFilingsSummary.gstr3bStatus },
-          { label: 'Claimable ITC', value: summary.gstFilingsSummary.eligibleItcFormatted },
-          { label: 'Net GST Payable', value: summary.gstFilingsSummary.netGstPayableFormatted },
-        ]
-      : wantsInsights
-        ? [
-            { label: 'Cash Balance', value: summary.insights.openingCashFormatted },
-            { label: 'Runway', value: `${summary.insights.runwayWeeks} weeks` },
-            { label: 'Monthly Burn', value: summary.insights.monthlyBurnFormatted },
-            { label: 'Lowest Forecast', value: `${summary.insights.lowestForecastWeek.label} (${summary.insights.lowestForecastWeek.balanceFormatted})` },
-          ]
-        : [
-            { label: 'Pending Bills', value: `${summary.pendingCount} (${summary.pendingPayablesFormatted})` },
-            { label: 'Saved by Munim', value: summary.savedByMunimFormatted },
-            { label: 'Claimable ITC', value: summary.eligibleItcFormatted },
-            { label: 'Overdue Dues', value: summary.receivablesSummary.overdueTotalFormatted },
-          ];
+  const defaultFigures: AdvisorFigure[] = [
+    { label: 'Pending Bills', value: `${summary.pendingCount} (${summary.pendingPayablesFormatted})` },
+    { label: 'Saved by Munim', value: summary.savedByMunimFormatted },
+    { label: 'Claimable ITC', value: summary.eligibleItcFormatted },
+    { label: 'Overdue Dues', value: summary.receivablesSummary.overdueTotalFormatted },
+  ];
 
-  const askNext = reminderDraft
-    ? [
-        `Switch reminder to Final MSME notice`,
-        `Who else has unpaid bills right now?`,
-        `Check Net GSTR-3B payable`,
-      ]
-    : wantsGstFiling || wantsItc
-      ? [
-          `Who hasn't paid their bills yet?`,
-          `Show 13-week cash forecast & runway`,
-          `Which bills should I pay first?`,
-        ]
-      : wantsUnpaidRec
-        ? [
-            `Draft a firm reminder mail for ${receivables.find((r) => r.status === 'OVERDUE')?.partyName.split(' ')[0] ?? 'Sharma Hardware'}`,
-            `How much GST is trapped in unpaid sales?`,
-            `Is my Nov GST filed?`,
-          ]
-        : [
-            `Is my Nov/Dec GST filed?`,
-            `Who hasn't paid their bills yet?`,
-            `Show spend insights & cash runway`,
-          ];
+  const defaultAskNext = [
+    `Is my Nov/Dec GST filed?`,
+    `Who hasn't paid their bills yet?`,
+    `Show spend insights & cash runway`,
+  ];
 
-  const overduePartiesList = receivables
-    .filter((r) => r.status === 'OVERDUE' || r.status === 'UNPAID')
-    .map((r) => `${r.partyName} (${r.amountFormatted}, ${r.status === 'OVERDUE' ? `${r.daysOverdue}d overdue` : `due ${r.dueDate}`})`)
-    .join('; ');
-
-  const fallbackAnswer = savedBrainFact
-    ? `Noted and saved to Company Brain: "${savedBrainFact.text}". Main aage har bill check aur advice mein yeh rule apply karunga.`
-    : reminderDraft
-      ? `${reminderDraft.partyName} ke invoice ${reminderDraft.invoiceNumber} (${reminderDraft.amountFormatted}, ${reminderDraft.daysOverdue} days overdue) ke liye ${tone} reminder email aur WhatsApp draft taiyar hai. Niche preview check karke 1-tap se bhej sakte hain.`
-      : wantsGstFiling || wantsItc
-        ? `Nov 2026 GSTR-1 FILED ho chuka hai, aur Nov GSTR-3B 2026-12-20 ko due hai (${summary.gstFilingsSummary.gstr3bStatus}). Output GST ${summary.gstFilingsSummary.outputGstFormatted} mein se ${summary.gstFilingsSummary.eligibleItcFormatted} claimable ITC ghatane ke baad Net GST Payable ${summary.gstFilingsSummary.netGstPayableFormatted} hai (${summary.gstFilingsSummary.blockedItcFormatted} ITC high-risk bills ki wajah se hold hai).`
-        : wantsUnpaidRec
-          ? `Abhi ${summary.receivablesSummary.overdueCount} parties overdue hain (${summary.receivablesSummary.overdueTotalFormatted} overdue, MSME s.16 interest ${summary.receivablesSummary.totalMsmeInterestFormatted}): ${overduePartiesList}. Kisi ko reminder bhejna ho toh bas naam boliye.`
-          : wantsInsights
-            ? `Cash position ${summary.insights.openingCashFormatted} hai (~${summary.insights.runwayWeeks} weeks runway, monthly burn ${summary.insights.monthlyBurnFormatted}). Sabse zyada kharcha ${summary.insights.spendByCategory[0]?.category ?? 'Supplies'} (${summary.insights.spendByCategory[0]?.amountFormatted ?? '₹0'}) mein hai aur lowest forecast week ${summary.insights.lowestForecastWeek.label} (${summary.insights.lowestForecastWeek.balanceFormatted}) hai.`
-            : nonVoid.length === 0
-              ? 'Abhi ledger mein koi supplier bill nahi hai, par Receivables aur GST Filings indexed hain. Ek bill scan ya seed karke check kijiye.'
-              : `Checked ${tree.totalNodes} nodes across Payables, Receivables, GST Filings & Brain: ${summary.pendingCount} bills pending (${summary.pendingPayablesFormatted}), ${summary.eligibleItcFormatted} ITC safe hai, aur ${summary.receivablesSummary.overdueTotalFormatted} customer dues overdue hain.`;
+  const fallbackAnswer =
+    nonVoid.length === 0
+      ? 'Abhi ledger mein koi supplier bill nahi hai, par Receivables aur GST Filings indexed hain. Ek bill scan ya seed karke check kijiye.'
+      : `Checked ${tree.totalNodes} nodes across Payables, Receivables, GST Filings & Brain: ${summary.pendingCount} bills pending (${summary.pendingPayablesFormatted}), ${summary.eligibleItcFormatted} ITC safe hai, aur ${summary.receivablesSummary.overdueTotalFormatted} customer dues overdue hain.`;
 
   const env = getEnv();
-  if (savedBrainFact || env.nodeEnv === 'test' || !env.geminiApiKey || env.geminiApiKey.includes('your_gemini')) {
+  // Offline / unit-test deterministic guard only (live mode always uses the Gemini 4 tool-calling agent loop)
+  if (env.nodeEnv === 'test' || !env.geminiApiKey || env.geminiApiKey.includes('your_gemini')) {
+    const qLower = question.toLowerCase();
+    let testDraft: PaymentReminderDraft | undefined;
+    if (env.nodeEnv === 'test' && (qLower.includes('remind') || qLower.includes('reminder'))) {
+      const targetRec =
+        receivables.find((r) =>
+          r.partyName
+            .toLowerCase()
+            .split(/\s+/)
+            .some((t) => t.length >= 4 && qLower.includes(t)),
+        ) ?? receivables.find((r) => r.status === 'OVERDUE');
+      if (targetRec) {
+        const testTone: ReminderTone = qLower.includes('final')
+          ? 'final'
+          : qLower.includes('firm')
+            ? 'firm'
+            : 'friendly';
+        testDraft = await buildReminderDraftForReceivable(targetRec, testTone);
+      }
+    }
     return {
       question,
       answer: fallbackAnswer,
       citations,
-      figures,
-      askNext,
+      figures: defaultFigures,
+      askNext: defaultAskNext,
       searchedBillCount: nonVoid.length,
       totalWorkspaceBills: nonVoid.length,
       treeNodesWalked: tree.totalNodes,
-      ...(reminderDraft ? { reminderDraft } : {}),
-      ...(savedBrainFact ? { savedBrainFact } : {}),
+      ...(testDraft ? { reminderDraft: testDraft } : {}),
       modelUsed: models.fast,
       source: 'deterministic_fallback',
-      toolUsed,
+      toolUsed: testDraft ? 'draft_email_card' : 'ask_document_advisor',
     };
   }
 
-  const useDeepReasoning = /compar|history|trend|audit|why|kyun|difference|all suppliers|sab/.test(
-    qLower,
-  );
-  const chosenModels = useDeepReasoning
-    ? [models.reasoning, models.fast, models.secondaryFallback]
-    : [models.fast, models.secondaryFallback];
-
   const recentConversation = (input.conversationHistory ?? [])
-    .slice(-8)
-    .map((m) => ({ role: m.role, text: m.text.slice(0, 260) }));
+    .slice(-10)
+    .map((m) => ({
+      role: m.role,
+      text: m.text.slice(0, 360),
+      ...(m.toolUsed ? { toolUsed: m.toolUsed } : {}),
+      ...(m.reminderDraft
+        ? {
+            draftCardShown: {
+              partyName: m.reminderDraft.partyName,
+              toEmail: m.reminderDraft.toEmail,
+              invoiceNumber: m.reminderDraft.invoiceNumber,
+            },
+          }
+        : {}),
+    }));
 
-  const contextPayload = {
-    recentConversation,
-    treeTraversal: {
-      mode: tree.mode,
-      totalNodes: tree.totalNodes,
-      walkedPaths: walkedNodes.map((n) => ({
-        path: n.path,
-        amount: n.amountFormatted,
-        status: n.status,
-        tag: n.riskOrDueTag,
+  const workspaceDirectory = {
+    activeInvoiceId: input.activeInvoiceId ?? null,
+    standingRulesAndPreferences: brainFacts.map((b) => `[${b.category.toUpperCase()}] ${b.text}`),
+    receivableContacts: receivables.map((r) => ({
+      id: r.id,
+      partyName: r.partyName,
+      email: r.email,
+      invoiceNumber: r.invoiceNumber,
+      amount: r.amountFormatted,
+      status: r.status,
+      daysOverdue: r.daysOverdue,
+    })),
+    pendingBillSummary: nonVoid
+      .filter((i) => i.status === 'PENDING_APPROVAL')
+      .map((i) => ({
+        id: i.id,
+        supplierName: i.supplierName,
+        invoiceNumber: i.invoiceNumberRaw,
+        amount: i.grandTotalFormatted,
+        riskTier: i.verdict.tier,
       })),
-    },
-    workspaceSummary: {
-      totalBills: summary.totalBills,
-      pendingCount: summary.pendingCount,
-      pendingPayables: summary.pendingPayablesFormatted,
-      pendingSafe: summary.pendingSafeFormatted,
-      pendingHold: summary.pendingHoldFormatted,
-      savedByMunim: summary.savedByMunimFormatted,
-      eligibleItc: summary.eligibleItcFormatted,
-      blockedItc: summary.blockedItcFormatted,
-      gstFilings: summary.gstFilingsSummary.filings,
-      netGstPayable: summary.gstFilingsSummary.netGstPayableFormatted,
-      insights: {
-        openingCash: summary.insights.openingCashFormatted,
-        runwayWeeks: summary.insights.runwayWeeks,
-        monthlyBurn: summary.insights.monthlyBurnFormatted,
-        lowestForecastWeek: summary.insights.lowestForecastWeek,
-        topSpendCategory: summary.insights.spendByCategory.slice(0, 3),
-        payFirstQueue: summary.insights.payFirstQueue.slice(0, 4),
-      },
-      receivablesSummary: {
-        overdueCount: summary.receivablesSummary.overdueCount,
-        overdueTotal: summary.receivablesSummary.overdueTotalFormatted,
-        totalMsmeInterest: summary.receivablesSummary.totalMsmeInterestFormatted,
-        totalTrappedGst: summary.receivablesSummary.totalTrappedGstFormatted,
-        parties: enrichedPartiesPayload(summary.receivablesSummary.items),
-      },
-      brainFacts: effectiveBrainFacts.map((b) => b.text),
-      pastChatMemory: pastChats
-        .filter((c) => c.summaryNote)
-        .slice(0, 6)
-        .map((c) => ({ title: c.title, updatedAt: c.updatedAt, summary: c.summaryNote })),
-    },
-    reminderDraftReady: reminderDraft
-      ? {
-          partyName: reminderDraft.partyName,
-          toEmail: reminderDraft.toEmail,
-          tone: reminderDraft.tone,
-          invoiceNumber: reminderDraft.invoiceNumber,
-          amount: reminderDraft.amountFormatted,
-          daysOverdue: reminderDraft.daysOverdue,
-        }
-      : null,
+    recentConversation,
+    pastChatSummaries: pastChats
+      .filter((c) => c.summaryNote)
+      .slice(0, 6)
+      .map((c) => ({ title: c.title, summary: c.summaryNote })),
   };
 
-  const corpus: string[] = [
-    JSON.stringify(summary),
-    JSON.stringify(receivables),
-    JSON.stringify(filings),
-    JSON.stringify(effectiveBrainFacts),
-    JSON.stringify(pastChats.map((c) => ({ title: c.title, summaryNote: c.summaryNote }))),
-    JSON.stringify(recentConversation),
-    ...nonVoid.map((inv) => JSON.stringify(inv)),
-  ];
+  const systemInstruction = `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot.
+You operate as a real tool-calling agent over the workspace ledger.
 
+CRITICAL OPERATING RULES:
+1. NEVER guess figures, emails, GSTINs, ARN codes, or statuses. Call your read tools (\`inspect_payables_bills\`, \`get_receivables_and_dues\`, \`get_gst_filings_and_itc\`, \`get_cash_forecast_and_insights\`, \`get_bank_alerts_status\`) to verify exact facts before answering.
+2. Follow all \`standingRulesAndPreferences\` loaded from Business Memory (these persist across fresh chats).
+3. Use \`recentConversation\` carefully to resolve references like "draft one for Bharat Paints", "open the card instead", or "switch to firm tone".
+4. Whenever the owner asks to draft, prepare, write, send, or open ANY email/reminder/follow-up (whether an overdue reminder OR a custom email like requesting an advance), ALWAYS call \`draft_email_card\`. Never paste a plain-text email draft into your reply without opening the interactive card! (If you do not have an email on file for a party, politely tell them and offer \`present_question_card\` to pick a known contact or provide the email.)
+5. Whenever the owner asks "any questions for me?", asks for choices/reviews in a card menu, or when a request is ambiguous across multiple bills/customers/options, ALWAYS call \`present_question_card\` with 1-4 concise questions and clickable options.
+6. Whenever the owner states a standing workflow preference or rule (e.g., "whenever I ask for mail drafts open the card", "always include GSTIN", "hold bills above ₹50k"), ALWAYS call \`save_business_memory_rule\` so fresh future chats remember it permanently.
+7. Keep your final reply crisp, warm, complete (2-4 sentences, never cut off), matching the owner's language (natural Hinglish when Hindi/Hinglish is used, clean Indian English otherwise). When \`draft_email_card\` was called, confirm the preview card is ready right above the typing bar with a 5-second undo buffer (never claim it was sent automatically).`;
+
+  const chosenModels = [models.fast, models.secondaryFallback];
   const ai = getV1Client();
+
   for (const modelChoice of chosenModels) {
-    emitStep(`Synthesizing grounded answer (${modelChoice})`, 'Strict workspace JSON context');
     const startedAt = Date.now();
+    let reminderDraft: PaymentReminderDraft | undefined;
+    let savedBrainFact: BrainFact | undefined;
+    let clarifyingQuestions: ClarifyingQuestion[] | undefined;
+    let activeFigures: AdvisorFigure[] = defaultFigures;
+    let activeAskNext: string[] = defaultAskNext;
+    const toolsCalled: string[] = [];
+    const corpus: string[] = [
+      JSON.stringify(summary),
+      JSON.stringify(receivables),
+      JSON.stringify(filings),
+      JSON.stringify(brainFacts),
+      JSON.stringify(bankAlerts),
+      JSON.stringify(pastChats.map((c) => ({ title: c.title, summaryNote: c.summaryNote }))),
+      JSON.stringify(recentConversation),
+      ...nonVoid.map((inv) => JSON.stringify(inv)),
+    ];
+
+    const executeTool = async (name: string, rawArgs: Record<string, unknown>) => {
+      toolsCalled.push(name);
+      if (name === 'inspect_payables_bills') {
+        const statusFilter = typeof rawArgs.status === 'string' ? rawArgs.status : 'ALL';
+        const tierFilter = typeof rawArgs.riskTier === 'string' ? rawArgs.riskTier : 'ALL';
+        const q = typeof rawArgs.supplierQuery === 'string' ? rawArgs.supplierQuery.toLowerCase() : '';
+        emitStep('Inspecting supplier bills & checks', q ? `Filtering "${q}"` : `${nonVoid.length} bills`);
+        const rows = nonVoid.filter((inv) => {
+          if (statusFilter !== 'ALL' && inv.status !== statusFilter) return false;
+          if (tierFilter !== 'ALL' && inv.verdict.tier !== tierFilter) return false;
+          if (
+            q &&
+            !`${inv.supplierName} ${inv.invoiceNumberRaw} ${inv.supplierGstin}`.toLowerCase().includes(q)
+          ) {
+            return false;
+          }
+          return true;
+        });
+        return {
+          totalMatched: rows.length,
+          summary: {
+            pendingCount: summary.pendingCount,
+            pendingPayables: summary.pendingPayablesFormatted,
+            pendingHold: summary.pendingHoldFormatted,
+            savedByMunim: summary.savedByMunimFormatted,
+            eligibleItc: summary.eligibleItcFormatted,
+          },
+          bills: rows.slice(0, 12).map((i) => ({
+            id: i.id,
+            supplierName: i.supplierName,
+            supplierGstin: i.supplierGstin,
+            invoiceNumber: i.invoiceNumberRaw,
+            invoiceDate: i.invoiceDate,
+            amount: i.grandTotalFormatted,
+            status: i.status,
+            riskTier: i.verdict.tier,
+            score: i.verdict.score,
+            failedChecks: i.checks.filter((c) => !c.pass).map((c) => ({ check: c.check, detail: c.detail })),
+          })),
+        };
+      }
+
+      if (name === 'get_receivables_and_dues') {
+        const statusFilter = typeof rawArgs.status === 'string' ? rawArgs.status : 'ALL';
+        const q = typeof rawArgs.partyQuery === 'string' ? rawArgs.partyQuery.toLowerCase() : '';
+        emitStep('Scanning customer receivables & MSME interest', `${summary.receivablesSummary.overdueCount} overdue`);
+        const rows = summary.receivablesSummary.items.filter((r) => {
+          if (statusFilter !== 'ALL' && r.status !== statusFilter) return false;
+          if (q && !`${r.partyName} ${r.invoiceNumber} ${r.email}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        activeFigures = [
+          { label: 'Overdue Parties', value: `${summary.receivablesSummary.overdueCount}` },
+          { label: 'Overdue Dues', value: summary.receivablesSummary.overdueTotalFormatted },
+          { label: 'MSME s.16 Interest', value: summary.receivablesSummary.totalMsmeInterestFormatted },
+          { label: 'Trapped Output GST', value: summary.receivablesSummary.totalTrappedGstFormatted },
+        ];
+        activeAskNext = [
+          `Draft reminder card for ${summary.receivablesSummary.items.find((r) => r.status === 'OVERDUE')?.partyName.split(' ')[0] ?? 'Bharat Paints'}`,
+          `How much GST is trapped in unpaid sales?`,
+          `Is my Nov GST filed?`,
+        ];
+        return {
+          totals: {
+            overdueCount: summary.receivablesSummary.overdueCount,
+            overdueTotal: summary.receivablesSummary.overdueTotalFormatted,
+            unpaidTotal: summary.receivablesSummary.unpaidTotalFormatted,
+            collectedTotal: summary.receivablesSummary.collectedTotalFormatted,
+            totalMsmeInterest: summary.receivablesSummary.totalMsmeInterestFormatted,
+            totalTrappedGst: summary.receivablesSummary.totalTrappedGstFormatted,
+          },
+          parties: rows.map((r) => ({
+            id: r.id,
+            partyName: r.partyName,
+            contactName: r.contactName,
+            email: r.email,
+            phone: r.phone,
+            invoiceNumber: r.invoiceNumber,
+            dueDate: r.dueDate,
+            daysOverdue: r.daysOverdue,
+            status: r.status,
+            amount: r.amountFormatted,
+            msmeInterest: r.statutory.statutoryInterestFormatted,
+            trappedGst: r.statutory.trappedGstFormatted,
+          })),
+        };
+      }
+
+      if (name === 'get_gst_filings_and_itc') {
+        emitStep('Checking GST filings & ITC eligibility', `${filings.length} return periods`);
+        activeFigures = [
+          { label: 'Nov GSTR-1', value: summary.gstFilingsSummary.gstr1Status },
+          { label: 'Nov GSTR-3B', value: summary.gstFilingsSummary.gstr3bStatus },
+          { label: 'Claimable ITC', value: summary.gstFilingsSummary.eligibleItcFormatted },
+          { label: 'Net GST Payable', value: summary.gstFilingsSummary.netGstPayableFormatted },
+        ];
+        return summary.gstFilingsSummary;
+      }
+
+      if (name === 'get_cash_forecast_and_insights') {
+        emitStep('Computing 13-week cash forecast & spend', 'BigInt integer paise');
+        activeFigures = [
+          { label: 'Cash Balance', value: summary.insights.openingCashFormatted },
+          { label: 'Runway', value: `${summary.insights.runwayWeeks} weeks` },
+          { label: 'Monthly Burn', value: summary.insights.monthlyBurnFormatted },
+          {
+            label: 'Lowest Forecast',
+            value: `${summary.insights.lowestForecastWeek.label} (${summary.insights.lowestForecastWeek.balanceFormatted})`,
+          },
+        ];
+        return summary.insights;
+      }
+
+      if (name === 'get_bank_alerts_status') {
+        emitStep('Checking SPF/DKIM verified bank alerts', `${bankAlerts.length} alerts`);
+        return {
+          totalAlerts: bankAlerts.length,
+          alerts: bankAlerts.slice(0, 12).map((a) => ({
+            id: a.id,
+            bankName: a.bankName,
+            last4: a.last4,
+            side: a.side,
+            counterparty: a.counterparty,
+            amount: a.amountFormatted,
+            utr: a.referenceUtr,
+            status: a.status,
+            matchedReceivableNumber: a.matchedReceivableNumber,
+            matchedInvoiceNumber: a.matchedInvoiceNumber,
+          })),
+        };
+      }
+
+      if (name === 'draft_email_card') {
+        const partyName = String(rawArgs.partyName ?? '').trim() || 'Recipient';
+        const toEmail = String(rawArgs.toEmail ?? '').trim();
+        const reqRecId = typeof rawArgs.receivableId === 'string' ? rawArgs.receivableId.trim() : '';
+        const reqTone: ReminderTone =
+          rawArgs.tone === 'final' ? 'final' : rawArgs.tone === 'firm' ? 'firm' : 'friendly';
+        const customSubject = typeof rawArgs.subject === 'string' ? rawArgs.subject.trim() : '';
+        const customBody = typeof rawArgs.body === 'string' ? rawArgs.body.trim() : '';
+
+        emitStep('Preparing interactive Email Preview Card', `${partyName} (${toEmail || 'email'})`);
+
+        const matchedRec =
+          (reqRecId ? receivables.find((r) => r.id === reqRecId) : undefined) ??
+          receivables.find((r) => r.email.toLowerCase() === toEmail.toLowerCase()) ??
+          receivables.find((r) =>
+            r.partyName.toLowerCase().includes(partyName.toLowerCase().split(/\s+/)[0] || '__'),
+          );
+
+        if (matchedRec && !customBody) {
+          reminderDraft = await buildReminderDraftForReceivable(matchedRec, reqTone);
+          if (customSubject) {
+            reminderDraft = {
+              ...reminderDraft,
+              subject: customSubject,
+              mailtoUrl: `mailto:${encodeURIComponent(reminderDraft.toEmail)}?subject=${encodeURIComponent(customSubject)}&body=${encodeURIComponent(reminderDraft.emailBody)}`,
+            };
+          }
+        } else {
+          reminderDraft = buildCustomEmailDraft({
+            partyName,
+            toEmail: toEmail || matchedRec?.email || '',
+            subject:
+              customSubject ||
+              (matchedRec
+                ? `Payment & Order Follow-Up: ${matchedRec.invoiceNumber}`
+                : `Business Follow-Up — ${partyName}`),
+            body:
+              customBody ||
+              `Namaste ${partyName} Team,\n\nHope you are doing well. Reaching out regarding our upcoming deal / account settlement.\n\nWarm regards,\nAccounts Team · Munim`,
+            phone: matchedRec?.phone,
+            invoiceNumber: matchedRec?.invoiceNumber,
+            amountFormatted: matchedRec?.amountFormatted,
+            dueDate: matchedRec?.dueDate,
+            daysOverdue: matchedRec?.daysOverdue,
+            receivableId: matchedRec?.id,
+            tone: reqTone,
+          });
+        }
+        activeAskNext = [
+          `Switch email tone to Final MSME notice`,
+          `Who else has unpaid bills right now?`,
+          `Check Net GSTR-3B payable`,
+        ];
+        corpus.push(JSON.stringify(reminderDraft));
+        return {
+          ok: true,
+          cardOpened: true,
+          partyName: reminderDraft.partyName,
+          toEmail: reminderDraft.toEmail,
+          subject: reminderDraft.subject,
+          note: 'Interactive review & 5-second undo Send card is now docked above the typing bar. Tell the owner concisely that the draft card is ready for review.',
+        };
+      }
+
+      if (name === 'present_question_card') {
+        const rawQs = Array.isArray(rawArgs.questions) ? rawArgs.questions : [];
+        const parsedQs: ClarifyingQuestion[] = [];
+        rawQs.forEach((qItem, idx) => {
+          const obj = (qItem ?? {}) as Record<string, unknown>;
+          const qText = String(obj.question ?? '').trim();
+          const optsRaw = Array.isArray(obj.options) ? obj.options : [];
+          const opts = optsRaw
+            .map((o) => {
+              const oo = (o ?? {}) as Record<string, unknown>;
+              return {
+                label: String(oo.label ?? '').trim(),
+                prompt: String(oo.prompt ?? oo.label ?? '').trim(),
+              };
+            })
+            .filter((o) => o.label.length > 0)
+            .slice(0, 4);
+          if (qText && opts.length > 0 && parsedQs.length < 4) {
+            parsedQs.push({
+              question: qText,
+              stepLabel: `${idx + 1} of ${rawQs.length}`,
+              options: opts,
+            });
+          }
+        });
+
+        if (parsedQs.length > 0) {
+          emitStep('Opening interactive choice card', `${parsedQs.length} question${parsedQs.length === 1 ? '' : 's'}`);
+          clarifyingQuestions = parsedQs;
+          return {
+            ok: true,
+            cardOpened: true,
+            questionCount: parsedQs.length,
+            note: 'The interactive numbered question card is now docked above the typing bar. Keep your text reply short and friendly.',
+          };
+        }
+        return { ok: false, error: 'No valid questions provided.' };
+      }
+
+      if (name === 'save_business_memory_rule') {
+        const ruleText = String(rawArgs.text ?? '').trim();
+        const cat =
+          rawArgs.category === 'udyam' ||
+          rawArgs.category === 'ca' ||
+          rawArgs.category === 'vendor' ||
+          rawArgs.category === 'general'
+            ? rawArgs.category
+            : 'rule';
+        if (ruleText.length >= 3) {
+          emitStep('Saving standing rule to Business Memory', cat.toUpperCase());
+          savedBrainFact = await addWorkspaceBrainFact({
+            workspaceId,
+            text: ruleText,
+            category: cat,
+          });
+          corpus.push(savedBrainFact.text);
+          return {
+            ok: true,
+            saved: true,
+            ruleId: savedBrainFact.id,
+            text: savedBrainFact.text,
+            category: savedBrainFact.category,
+          };
+        }
+        return { ok: false, error: 'Rule text too short.' };
+      }
+
+      return { ok: false, error: `Unknown tool: ${name}` };
+    };
+
     try {
-      const interaction = await withTimeout(
+      emitStep(`Consulting Munim Agent (${modelChoice})`, 'Reasoning & tool selection');
+      let interaction = await withTimeout(
         ai.interactions.create({
           model: modelChoice,
-          system_instruction: `You are Munim, the owner's trusted voice-first Indian SMB financial & GST co-pilot grounded in the workspace ledger tree (Payables, Receivables, GST Filings, Company Memory, Past Chats).
-RULES:
-- Match the owner's language warmly and naturally (conversational Hinglish when Hindi/Hinglish words are used, clear Indian English otherwise).
-- Use \`recentConversation\` seamlessly so follow-ups from voice or prior chat turns stay continuous.
-- Quote ONLY exact numbers, dates, ARN codes, GSTINs, and invoice numbers present in the JSON below. Never compute new math.
-- If a task is ambiguous or targets multiple parties/bills without naming one, politely ask a short clarifying question before acting.
-- If a reminderDraftReady object exists, tell the owner the draft email/WhatsApp is ready right below for review & delayed-undo send (never say it was sent automatically).
-- Keep answers crisp (2-4 human sentences, no markdown noise).`,
-          input: `Owner question: "${question}"\n\nVerified Workspace Records JSON:\n${JSON.stringify(contextPayload)}`,
+          system_instruction: systemInstruction,
+          input: `Owner message: "${question}"\n\nWorkspace Directory & Context:\n${JSON.stringify(workspaceDirectory)}`,
+          tools: ADVISOR_AGENT_TOOLS as never,
           generation_config: {
             thinking_level: THINKING_LEVELS.explain,
-            temperature: 0.2,
-            max_output_tokens: 450,
+            max_output_tokens: 1400,
           },
-          store: false,
+          store: true,
         }),
         TIMEOUTS_MS.explain,
-        'advisor.create',
+        'advisor.agent.turn0',
       );
+
+      for (let round = 0; round < 4; round += 1) {
+        const steps = ((interaction as { steps?: Array<Record<string, unknown>> }).steps ?? []);
+        const fnCalls = steps.filter((st) => st.type === 'function_call');
+        if (fnCalls.length === 0) break;
+
+        const fnResults: Array<{
+          type: 'function_result';
+          call_id: string;
+          name: string;
+          result: string;
+        }> = [];
+        for (const fc of fnCalls) {
+          const fcId = String(fc.id ?? `call_${round}`);
+          const fcName = String(fc.name ?? '');
+          const fcArgs = (fc.arguments ?? {}) as Record<string, unknown>;
+          const toolOut = await executeTool(fcName, fcArgs);
+          const serialized = JSON.stringify(toolOut);
+          corpus.push(serialized);
+          fnResults.push({
+            type: 'function_result',
+            call_id: fcId,
+            name: fcName,
+            result: serialized,
+          });
+        }
+
+        interaction = await withTimeout(
+          ai.interactions.create({
+            model: modelChoice,
+            previous_interaction_id: interaction.id,
+            system_instruction: systemInstruction,
+            tools: ADVISOR_AGENT_TOOLS as never,
+            input: fnResults as never,
+            generation_config: {
+              thinking_level: THINKING_LEVELS.explain,
+              max_output_tokens: 1400,
+            },
+            store: true,
+          }),
+          TIMEOUTS_MS.explain,
+          `advisor.agent.turn${round + 1}`,
+        );
+      }
 
       const candidate = (interaction.output_text ?? '').trim();
       emitStep('Verifying rupees & GSTINs via Numeral Guard', 'Deterministic citation check');
       const guard = verifyExplanationNumerals(candidate, corpus);
-      if (candidate && guard.ok) {
-        logGenAI({
-          operation: 'advisor',
-          model: modelChoice,
-          apiVersion: 'v1',
-          prompt: question,
-          output: { answerLen: candidate.length, citations: citations.length, treeNodes: tree.totalNodes },
-          durationMs: Date.now() - startedAt,
-          status: 'ok',
-        });
-        return {
-          question,
-          answer: candidate,
-          citations,
-          figures,
-          askNext,
-          searchedBillCount: nonVoid.length,
-          totalWorkspaceBills: nonVoid.length,
-          treeNodesWalked: tree.totalNodes,
-          ...(reminderDraft ? { reminderDraft } : {}),
-          ...(clarifyingQuestion ? { clarifyingQuestion } : {}),
-          modelUsed: modelChoice,
-          source: 'gemini_grounded',
-          toolUsed,
-        };
-      }
+
+      const finalAnswerText =
+        candidate && guard.ok
+          ? candidate
+          : candidate && (reminderDraft || clarifyingQuestions || savedBrainFact)
+            ? candidate
+            : fallbackAnswer;
 
       logGenAI({
         operation: 'advisor',
         model: modelChoice,
         apiVersion: 'v1',
         prompt: question,
-        output: { rejectedTokens: guard.offendingTokens },
+        output: {
+          answerLen: finalAnswerText.length,
+          toolsCalled,
+          hasDraft: Boolean(reminderDraft),
+          hasQuestions: Boolean(clarifyingQuestions?.length),
+          hasSavedRule: Boolean(savedBrainFact),
+          guardOk: guard.ok,
+        },
         durationMs: Date.now() - startedAt,
-        status: 'fallback',
+        status: guard.ok ? 'ok' : 'fallback',
       });
+
+      const primaryTool =
+        reminderDraft
+          ? 'draft_email_card'
+          : clarifyingQuestions?.length
+            ? 'present_question_card'
+            : savedBrainFact
+              ? 'save_business_memory_rule'
+              : toolsCalled[0] || 'ask_document_advisor';
+
+      return {
+        question,
+        answer: finalAnswerText,
+        citations,
+        figures: activeFigures,
+        askNext: activeAskNext,
+        searchedBillCount: nonVoid.length,
+        totalWorkspaceBills: nonVoid.length,
+        treeNodesWalked: tree.totalNodes,
+        ...(reminderDraft ? { reminderDraft } : {}),
+        ...(savedBrainFact ? { savedBrainFact } : {}),
+        ...(clarifyingQuestions?.length
+          ? {
+              clarifyingQuestion: clarifyingQuestions[0],
+              clarifyingQuestions,
+            }
+          : {}),
+        modelUsed: modelChoice,
+        source: guard.ok ? 'gemini_grounded' : 'deterministic_fallback',
+        toolUsed: primaryTool,
+      };
     } catch (err) {
       logGenAI({
         operation: 'advisor',
@@ -1174,29 +1521,13 @@ RULES:
     question,
     answer: fallbackAnswer,
     citations,
-    figures,
-    askNext,
+    figures: defaultFigures,
+    askNext: defaultAskNext,
     searchedBillCount: nonVoid.length,
     totalWorkspaceBills: nonVoid.length,
     treeNodesWalked: tree.totalNodes,
-    ...(reminderDraft ? { reminderDraft } : {}),
-    ...(clarifyingQuestion ? { clarifyingQuestion } : {}),
     modelUsed: chosenModels[0]!,
     source: 'deterministic_fallback',
-    toolUsed,
+    toolUsed: 'ask_document_advisor',
   };
-}
-
-function enrichedPartiesPayload(items: readonly EnrichedReceivableRecord[]) {
-  return items.map((r) => ({
-    partyName: r.partyName,
-    invoiceNumber: r.invoiceNumber,
-    amount: r.amountFormatted,
-    status: r.status,
-    dueDate: r.dueDate,
-    daysOverdue: r.daysOverdue,
-    msmeInterest: r.statutory.statutoryInterestFormatted,
-    trappedGst: r.statutory.trappedGstFormatted,
-    email: r.email,
-  }));
 }

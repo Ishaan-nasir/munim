@@ -1,9 +1,10 @@
 /**
- * Feature: Centered Frosted Confirmation Popup w/ HoldButton (`components/micro/HoldConfirmModal.tsx`)
- * Modeled on the user's modal confirmation blueprint (keeps normal list UI uncluttered).
+ * Feature: Centered Frosted Confirmation Popup wrapping Verbatim ReactBits HoldButton
+ * (`components/micro/HoldConfirmModal.tsx`)
+ * Renders the exact `reactbits.dev/micro/hold-button` liquid water-bottle fill (`fillDirection="up"`, `wave={true}`).
  */
 import { ShieldCheck, Trash2 } from 'lucide-react';
-import { HoldButton } from './HoldButton';
+import RBHoldButton from '../reactbits/HoldButton';
 
 interface HoldConfirmModalProps {
   open: boolean;
@@ -55,17 +56,34 @@ export function HoldConfirmModal({
         <h3 className="font-display mt-4 text-lg font-bold text-[#111714]">{title}</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-[#6B6559]">{description}</p>
 
-        <div className="mt-6 space-y-2.5">
-          <HoldButton
-            variant={variant}
-            label={holdLabel}
-            holdingLabel="Keep holding…"
-            completedLabel="Confirmed"
-            onComplete={async () => {
-              await onConfirm();
-              window.setTimeout(onClose, 260);
-            }}
-          />
+        <div className="mt-6 flex flex-col gap-2.5">
+          <div className="w-full">
+            <RBHoldButton
+              size="lg"
+              radius={999}
+              fillDirection="up"
+              wave
+              waveAmplitude={7}
+              glow
+              holdTime={1200}
+              releaseTime={260}
+              resetAfter={0}
+              backgroundColor={isRed ? '#27272a' : '#122119'}
+              fillColor={isRed ? '#dc3745' : '#16a34a'}
+              textColor="#ffffff"
+              fillTextColor="#ffffff"
+              icon={isRed ? <Trash2 className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
+              doneLabel="Confirmed"
+              className="w-full justify-center"
+              onHold={() => {
+                void Promise.resolve(onConfirm()).finally(() => {
+                  window.setTimeout(onClose, 280);
+                });
+              }}
+            >
+              {holdLabel}
+            </RBHoldButton>
+          </div>
           <button
             type="button"
             onClick={onClose}

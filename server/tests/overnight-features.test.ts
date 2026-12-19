@@ -444,6 +444,35 @@ describe('Munim Overnight Scope — Gemini 4, Live Vision, Batch Scan & Gmail Ba
       expect(statusRes.status).toBe(200);
       const statusJson = (await statusRes.json()) as { status: string };
       expect(statusJson.status).toBe('DISPATCHED');
+
+      // Custom non-receivable email draft (e.g. advance payment request) dispatches cleanly
+      const qCustomRes = await fetch(`${srv.baseUrl}/api/advisor/actions/queue`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Munim-Client': 'web-v1',
+          'X-Demo-Workspace': 'demo-smb-01',
+        },
+        body: JSON.stringify({
+          kind: 'send_reminder',
+          targetId: 'custom',
+          delayMs: 120,
+          payload: {
+            channel: 'email',
+            toEmail: 'accounts@bharatpaints.in',
+            subject: 'Advance payment request for next order',
+          },
+        }),
+      });
+      expect(qCustomRes.status).toBe(202);
+      const qCustomJson = (await qCustomRes.json()) as { actionId: string };
+      await new Promise((r) => setTimeout(r, 260));
+      const customStatusRes = await fetch(`${srv.baseUrl}/api/advisor/actions/${qCustomJson.actionId}`, {
+        headers: { 'X-Munim-Client': 'web-v1', 'X-Demo-Workspace': 'demo-smb-01' },
+      });
+      expect(customStatusRes.status).toBe(200);
+      const customStatusJson = (await customStatusRes.json()) as { status: string };
+      expect(customStatusJson.status).toBe('DISPATCHED');
     } finally {
       await srv.close();
     }

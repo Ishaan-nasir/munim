@@ -120,7 +120,9 @@ export function App() {
   const [thoughtSteps, setThoughtSteps] = useState<ThoughtStep[]>([]);
   const [thoughtRunning, setThoughtRunning] = useState(false);
   const [thoughtDurationMs, setThoughtDurationMs] = useState<number | undefined>(undefined);
-  const [clarifyingQuestion, setClarifyingQuestion] = useState<ClarifyingQuestion | null>(null);
+  const [clarifyingQuestions, setClarifyingQuestions] = useState<ClarifyingQuestion[]>([]);
+  const [dockedEmailDraft, setDockedEmailDraft] = useState<PaymentReminderDraft | null>(null);
+  const [savedRuleNotice, setSavedRuleNotice] = useState<string | null>(null);
 
   // Global Cmd+K / Ctrl+K shortcut to open Universal Search sheet
   useEffect(() => {
@@ -387,7 +389,8 @@ export function App() {
   const handleAskText = async (question: string) => {
     setErrorToast(null);
     setLiveReminderDraft(null);
-    setClarifyingQuestion(null);
+    setClarifyingQuestions([]);
+    setSavedRuleNotice(null);
     const optimisticMsg: StoredChatMessage = {
       id: `opt_${Date.now()}`,
       role: 'user',
@@ -396,7 +399,7 @@ export function App() {
     };
     setChatMessages((prev) => [...prev, optimisticMsg]);
     setAskingAgent(true);
-    setThoughtSteps([{ label: 'Opening workspace ledger', detail: 'Preparing context' }]);
+    setThoughtSteps([{ label: 'Opening workspace ledger context', detail: 'Loading Firestore branches' }]);
     setThoughtRunning(true);
     const startedAt = Date.now();
 
@@ -417,8 +420,19 @@ export function App() {
         activeChatIdRef.current = ans.chatId;
         setActiveChatId(ans.chatId);
       }
-      if (ans.clarifyingQuestion) {
-        setClarifyingQuestion(ans.clarifyingQuestion);
+      if (ans.clarifyingQuestions?.length) {
+        setClarifyingQuestions(ans.clarifyingQuestions);
+        setDockedEmailDraft(null);
+      } else if (ans.clarifyingQuestion) {
+        setClarifyingQuestions([ans.clarifyingQuestion]);
+        setDockedEmailDraft(null);
+      }
+      if (ans.reminderDraft) {
+        setDockedEmailDraft(ans.reminderDraft);
+      }
+      if (ans.savedBrainFact) {
+        setSavedRuleNotice(ans.savedBrainFact.text);
+        window.setTimeout(() => setSavedRuleNotice(null), 6000);
       }
       const aiMsg: StoredChatMessage = {
         id: `ans_${Date.now()}`,
@@ -567,7 +581,9 @@ export function App() {
     setLiveReminderDraft(null);
     setThoughtSteps([]);
     setThoughtRunning(false);
-    setClarifyingQuestion(null);
+    setClarifyingQuestions([]);
+    setDockedEmailDraft(null);
+    setSavedRuleNotice(null);
     try {
       const res = await fetchChatById(chatId);
       activeChatIdRef.current = res.chat.id;
@@ -590,7 +606,9 @@ export function App() {
     setThoughtSteps([]);
     setThoughtRunning(false);
     setThoughtDurationMs(undefined);
-    setClarifyingQuestion(null);
+    setClarifyingQuestions([]);
+    setDockedEmailDraft(null);
+    setSavedRuleNotice(null);
   };
 
   const handleToggleStar = async (chatId: string) => {
@@ -814,8 +832,15 @@ export function App() {
               thoughtSteps={thoughtSteps}
               thoughtRunning={thoughtRunning}
               thoughtDurationMs={thoughtDurationMs}
-              clarifyingQuestion={clarifyingQuestion}
-              onDismissClarifying={() => setClarifyingQuestion(null)}
+              clarifyingQuestions={clarifyingQuestions}
+              onDismissClarifying={() => setClarifyingQuestions([])}
+              dockedEmailDraft={dockedEmailDraft}
+              onOpenEmailDraft={(draft) => setDockedEmailDraft(draft)}
+              onDismissEmailDraft={() => {
+                setDockedEmailDraft(null);
+                setLiveReminderDraft(null);
+              }}
+              savedRuleNotice={savedRuleNotice}
               voiceStatus={voiceStatus}
               voiceDetail={voiceDetail}
               audioLevel={audioLevel}

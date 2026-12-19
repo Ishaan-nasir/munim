@@ -1,17 +1,21 @@
 /**
- * Feature: Voice-First Advisor View w/ Frosted Glass, Antigravity Field, ThoughtLine,
- *          VoicePill Dictation, Clarifying Questions & Detached Water-Droplet Morph
+ * Feature: Voice-First Advisor View w/ Verbatim ReactBits (ThoughtLine+LatticeLoader,
+ *          VoicePill, WebGL2 Antigravity, FuseButton) & Docked Action/Question Cards
  * (`components/AgentView.tsx`)
  */
 import {
   ArrowRight,
   AudioLines,
+  BookmarkCheck,
   Camera,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   FileSearch,
   FolderOpen,
+  Mail,
   Menu,
-  Mic,
+  Pencil,
   Plus,
   ReceiptIndianRupee,
   Send,
@@ -47,9 +51,18 @@ export const VOICE_OPTIONS = [
 ] as const;
 
 const HOME_SUGGESTIONS = [
-  { label: "Who hasn't paid their bills yet?", prompt: "Who hasn't paid their bills yet? Draft a reminder for the most overdue party." },
-  { label: 'Is my Nov/Dec GST filed?', prompt: 'Is my Nov/Dec GST filed and how much ITC is at risk?' },
-  { label: 'Show high-risk bills to hold', prompt: 'Show high-risk supplier bills I should hold before paying.' },
+  {
+    label: "Who hasn't paid their bills yet?",
+    prompt: "Who hasn't paid their bills yet? Draft a reminder for the most overdue party.",
+  },
+  {
+    label: 'Is my Nov/Dec GST filed?',
+    prompt: 'Is my Nov/Dec GST filed and how much ITC is at risk?',
+  },
+  {
+    label: 'Show high-risk bills to hold',
+    prompt: 'Show high-risk supplier bills I should hold before paying.',
+  },
 ];
 
 interface AgentViewProps {
@@ -59,6 +72,7 @@ interface AgentViewProps {
   thoughtRunning?: boolean;
   thoughtDurationMs?: number;
   clarifyingQuestion?: ClarifyingQuestion | null;
+  clarifyingQuestions?: ClarifyingQuestion[];
   onDismissClarifying?: () => void;
   voiceStatus: LiveVoiceStatus;
   voiceDetail?: string;
@@ -83,9 +97,37 @@ interface AgentViewProps {
   onSelectAlert: (alert: WorkspaceAlertItem) => void;
   lastAnalyzedInvoice?: InvoiceRecord | null;
   liveReminderDraft?: PaymentReminderDraft | null;
+  dockedEmailDraft?: PaymentReminderDraft | null;
+  onOpenEmailDraft?: (draft: PaymentReminderDraft) => void;
+  onDismissEmailDraft?: () => void;
+  savedRuleNotice?: string | null;
   onWorkspaceRefresh: () => void;
   userName?: string;
   theme?: MunimTheme;
+}
+
+function renderFormattedText(raw: string) {
+  const tokens = raw.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return tokens.map((tok, idx) => {
+    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#111714]">
+          {tok.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="font-code-id rounded-md bg-[#111714]/[0.06] px-1.5 py-0.5 text-[12.5px] font-medium text-[#0F3321]"
+        >
+          {tok.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{tok}</span>;
+  });
 }
 
 export function AgentView({
@@ -95,6 +137,7 @@ export function AgentView({
   thoughtRunning = false,
   thoughtDurationMs,
   clarifyingQuestion,
+  clarifyingQuestions = [],
   onDismissClarifying,
   voiceStatus,
   voiceId,
@@ -115,15 +158,22 @@ export function AgentView({
   onSelectAlert,
   lastAnalyzedInvoice,
   liveReminderDraft,
+  dockedEmailDraft,
+  onOpenEmailDraft,
+  onDismissEmailDraft,
+  savedRuleNotice,
   onWorkspaceRefresh,
   userName,
   theme = 'light',
 }: AgentViewProps) {
   const [draftInput, setDraftInput] = useState('');
+  const [customAnswer, setCustomAnswer] = useState('');
+  const [qIndex, setQIndex] = useState(0);
   const [dictating, setDictating] = useState(false);
   const [dictationErr, setDictationErr] = useState<string | null>(null);
   const [voiceMenuOpen, setVoiceMenuOpen] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [pulseKey, setPulseKey] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -135,24 +185,40 @@ export function AgentView({
   const hasDraft = draftInput.trim().length > 0;
   const firstName = (userName || 'Ishaan').split(' ')[0];
 
+  const questionList =
+    clarifyingQuestions.length > 0
+      ? clarifyingQuestions
+      : clarifyingQuestion
+        ? [clarifyingQuestion]
+        : [];
+  const activeQuestion = questionList[Math.min(qIndex, Math.max(0, questionList.length - 1))] ?? null;
+  const effectiveDockedDraft = dockedEmailDraft ?? liveReminderDraft ?? null;
+
+  useEffect(() => {
+    setQIndex(0);
+    setCustomAnswer('');
+  }, [questionList.length, questionList[0]?.question]);
+
   const currentVoice =
     VOICE_OPTIONS.find((v) => v.id === voiceId) ?? VOICE_OPTIONS[0];
 
-  const hasMessages = messages.length > 0 || Boolean(liveReminderDraft) || loading || analyzing;
+  const hasMessages = messages.length > 0 || Boolean(effectiveDockedDraft) || loading || analyzing;
 
-  // Fix: Opening New Chat always resets scroll back to top so Bento home is never clipped!
+  const triggerPulse = () => setPulseKey((k) => k + 1);
+
   useEffect(() => {
     if (!hasMessages) {
       scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
       return;
     }
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [hasMessages, messages.length, loading, liveReminderDraft, thoughtSteps.length]);
+  }, [hasMessages, messages.length, loading, effectiveDockedDraft, thoughtSteps.length]);
 
-  const handleSubmit = async () => {
-    const q = draftInput.trim();
+  const handleSubmit = async (overrideText?: string) => {
+    const q = (overrideText ?? draftInput).trim();
     if (!q || loading) return;
-    setDraftInput('');
+    if (!overrideText) setDraftInput('');
+    triggerPulse();
     onDismissClarifying?.();
     await onAskText(q);
   };
@@ -244,7 +310,10 @@ export function AgentView({
           <NotificationsBellPopover alerts={alerts} onSelectAlert={onSelectAlert} />
           <button
             type="button"
-            onClick={onNewChat}
+            onClick={() => {
+              triggerPulse();
+              onNewChat();
+            }}
             title="New conversation"
             aria-label="New conversation"
             className="munim-glass munim-press flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#0F3321]"
@@ -257,11 +326,12 @@ export function AgentView({
       {/* Main Scrollable Stage */}
       <div
         ref={scrollRef}
-        className="munim-scroll relative z-10 flex-1 overflow-y-auto px-4 pb-56 sm:px-8 lg:pb-48"
+        className={`munim-scroll relative z-10 flex-1 overflow-y-auto px-4 sm:px-8 ${
+          effectiveDockedDraft || activeQuestion ? 'pb-[360px]' : 'pb-56 lg:pb-48'
+        }`}
       >
         <div className="mx-auto flex min-h-full max-w-2xl flex-col">
           {!hasMessages ? (
-            /* New-Chat Asymmetric Bento Home w/ 3 Suggestion Prompt Pills */
             <div className="munim-rise my-auto flex flex-col justify-center py-3">
               <div className="mb-5">
                 <div className="mb-2 flex items-center gap-2">
@@ -281,7 +351,10 @@ export function AgentView({
               <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => cameraInputRef.current?.click()}
+                  onClick={() => {
+                    triggerPulse();
+                    cameraInputRef.current?.click();
+                  }}
                   className={`munim-press row-span-2 flex min-h-[172px] flex-col justify-between rounded-[26px] border p-4.5 text-left transition-transform ${
                     isDark
                       ? 'border-[#6EE7B7]/25 bg-gradient-to-br from-[#132A1E] to-[#0D1E15] text-[#F2F4F3] shadow-[0_12px_28px_rgba(0,0,0,0.45)]'
@@ -318,8 +391,8 @@ export function AgentView({
                 <button
                   type="button"
                   onClick={() =>
-                    void onAskText(
-                      "Who hasn't paid their bills yet? Draft a reminder for Sharma Hardware.",
+                    void handleSubmit(
+                      "Who hasn't paid their bills yet? Draft a reminder for the most overdue party.",
                     )
                   }
                   className={`munim-press flex min-h-[80px] flex-col justify-between rounded-[24px] border p-3.5 text-left backdrop-blur-md ${
@@ -346,11 +419,11 @@ export function AgentView({
 
                 <button
                   type="button"
-                  onClick={() =>
-                    onOpenFolderScan
-                      ? onOpenFolderScan()
-                      : void onAskText('Is my Nov/Dec GST filed and how much ITC is at risk?')
-                  }
+                  onClick={() => {
+                    triggerPulse();
+                    if (onOpenFolderScan) onOpenFolderScan();
+                    else void handleSubmit('Is my Nov/Dec GST filed and how much ITC is at risk?');
+                  }}
                   className={`munim-press flex min-h-[80px] flex-col justify-between rounded-[24px] border p-3.5 text-left backdrop-blur-md ${
                     isDark
                       ? 'border-[#D6B97B]/25 bg-[#1B1812] text-[#F2F4F3]'
@@ -374,7 +447,7 @@ export function AgentView({
                 </button>
               </div>
 
-              {/* Restored 3 Frosted Suggestion Prompt Pills */}
+              {/* 3 Frosted Suggestion Prompt Pills */}
               <div className="mt-6">
                 <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6B6559]">
                   Suggestions
@@ -384,7 +457,7 @@ export function AgentView({
                     <button
                       key={s.label}
                       type="button"
-                      onClick={() => void onAskText(s.prompt)}
+                      onClick={() => void handleSubmit(s.prompt)}
                       className="munim-glass-heavy munim-press flex w-full items-center justify-between gap-3 rounded-full px-3.5 py-2.5 text-left text-[12.5px] font-medium text-[#161B17]"
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
@@ -424,8 +497,21 @@ export function AgentView({
                             </span>
                           </div>
                         )}
-                        <p className="text-[14px] leading-relaxed text-[#111714]">{msg.text}</p>
+                        <p className="whitespace-pre-line text-[14px] leading-relaxed text-[#111714]">
+                          {renderFormattedText(msg.text)}
+                        </p>
                       </div>
+
+                      {msg.toolUsed === 'save_business_memory_rule' && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenSection('brain')}
+                          className="munim-press inline-flex items-center gap-1.5 rounded-full border border-[#15803D]/25 bg-[#E6F2EA] px-3 py-1 text-[11px] font-semibold text-[#14532D]"
+                        >
+                          <BookmarkCheck className="h-3.5 w-3.5" />
+                          <span>Saved to Business Memory · applies to fresh chats</span>
+                        </button>
+                      )}
 
                       {msg.figures && msg.figures.length > 0 && (
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -445,11 +531,18 @@ export function AgentView({
                         </div>
                       )}
 
-                      {msg.reminderDraft && (
-                        <ReminderApprovalCard
-                          initialDraft={msg.reminderDraft}
-                          onLogged={onWorkspaceRefresh}
-                        />
+                      {/* Compact 1-line reopen chip — actual draft card docks cleanly above typing bar! */}
+                      {msg.reminderDraft && onOpenEmailDraft && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenEmailDraft(msg.reminderDraft!)}
+                          className="munim-press inline-flex items-center gap-2 rounded-full border border-[#14532D]/25 bg-[#E6F2EA] px-3.5 py-1.5 text-xs font-semibold text-[#14532D] hover:bg-[#D5EAD9]"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          <span>
+                            Email draft ready for {msg.reminderDraft.partyName} · Open preview
+                          </span>
+                        </button>
                       )}
 
                       {msg.citations && msg.citations.length > 0 && (
@@ -480,7 +573,7 @@ export function AgentView({
                             <button
                               key={q}
                               type="button"
-                              onClick={() => void onAskText(q)}
+                              onClick={() => void handleSubmit(q)}
                               className="munim-press inline-flex items-center gap-1 rounded-full border border-[#111714]/[0.08] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#0F3321]"
                             >
                               <span>{q}</span>
@@ -494,7 +587,7 @@ export function AgentView({
                 </div>
               ))}
 
-              {/* Real Agentic ThoughtLine w/ LatticeLoader */}
+              {/* Verbatim ReactBits ThoughtLine + LatticeLoader */}
               {(thoughtRunning || thoughtSteps.length > 0) && (
                 <div className="pt-1">
                   <ThoughtLine
@@ -505,11 +598,11 @@ export function AgentView({
                 </div>
               )}
 
-              {liveReminderDraft && (
-                <ReminderApprovalCard
-                  initialDraft={liveReminderDraft}
-                  onLogged={onWorkspaceRefresh}
-                />
+              {savedRuleNotice && (
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#15803D]/30 bg-[#E6F2EA] px-3.5 py-1.5 text-xs font-semibold text-[#14532D]">
+                  <BookmarkCheck className="h-3.5 w-3.5" />
+                  <span>Remembered: {savedRuleNotice}</span>
+                </div>
               )}
 
               {lastAnalyzedInvoice && (
@@ -559,15 +652,16 @@ export function AgentView({
         </div>
       </div>
 
-      {/* Lower-Stage Non-Reactive Antigravity Particle Field + Heavier Frosted Bar */}
+      {/* Verbatim WebGL2 Action-Reactive Antigravity Field + Docked Cards + Heavier Frosted Bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
         <AntigravityField
-          active={isVoiceLive || loading || thoughtRunning}
+          active={isVoiceLive || loading || thoughtRunning || dictating}
+          pulseKey={pulseKey}
           theme={theme}
           className="h-64 sm:h-72"
         />
 
-        {/* Soft bottom fade scrim so text behind typing bar stays calm & uncluttered */}
+        {/* Soft bottom fade scrim */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
@@ -579,60 +673,113 @@ export function AgentView({
         />
 
         <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl space-y-2.5 px-4 sm:px-6 lg:bottom-5">
-          {/* Numbered Clarifying Question Card (Image-2 blueprint) */}
-          {clarifyingQuestion && (
-            <div className="munim-glass-heavy munim-modal-pop rounded-[24px] border border-[#111714]/12 p-3.5 shadow-xl">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  {clarifyingQuestion.stepLabel && (
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
-                      {clarifyingQuestion.stepLabel}
-                    </div>
+          {/* Docked Email / Action Preview Card (ABOVE typing bar!) */}
+          {effectiveDockedDraft && (
+            <ReminderApprovalCard
+              docked
+              initialDraft={effectiveDockedDraft}
+              onLogged={onWorkspaceRefresh}
+              onClose={onDismissEmailDraft}
+            />
+          )}
+
+          {/* Image-2 Docked Numbered Interactive Question Card w/ Pagination & Inline Custom Input */}
+          {!effectiveDockedDraft && activeQuestion && (
+            <div className="munim-glass-heavy munim-modal-pop rounded-[26px] border border-[#111714]/12 p-4 shadow-2xl">
+              <div className="flex items-start justify-between gap-2 pb-2.5">
+                <p className="text-[13.5px] font-semibold leading-snug text-[#111714]">
+                  {activeQuestion.question}
+                </p>
+                <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-[#6B6559]">
+                  {questionList.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={qIndex === 0}
+                        onClick={() => setQIndex((i) => Math.max(0, i - 1))}
+                        aria-label="Previous question"
+                        className="rounded p-0.5 hover:bg-[#111714]/8 disabled:opacity-35"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="font-mono-tabular">
+                        {qIndex + 1} of {questionList.length}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={qIndex >= questionList.length - 1}
+                        onClick={() => setQIndex((i) => Math.min(questionList.length - 1, i + 1))}
+                        aria-label="Next question"
+                        className="rounded p-0.5 hover:bg-[#111714]/8 disabled:opacity-35"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </>
                   )}
-                  <p className="mt-0.5 text-[13px] font-semibold text-[#111714]">
-                    {clarifyingQuestion.question}
-                  </p>
+                  {onDismissClarifying && (
+                    <button
+                      type="button"
+                      onClick={onDismissClarifying}
+                      aria-label="Close question card"
+                      className="rounded-full p-1 text-[#756F63] hover:text-[#111714]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
-                {onDismissClarifying && (
-                  <button
-                    type="button"
-                    onClick={onDismissClarifying}
-                    aria-label="Skip question"
-                    className="rounded-full p-1 text-[#756F63] hover:text-[#111714]"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                )}
               </div>
-              <div className="mt-2.5 space-y-1.5">
-                {clarifyingQuestion.options.slice(0, 4).map((opt, idx) => (
+
+              <div className="divide-y divide-[#111714]/[0.06] border-t border-[#111714]/[0.06]">
+                {activeQuestion.options.slice(0, 4).map((opt, idx) => (
                   <button
-                    key={opt.label}
+                    key={`${opt.label}_${idx}`}
                     type="button"
                     onClick={() => {
-                      onDismissClarifying?.();
-                      void onAskText(opt.prompt);
+                      if (qIndex < questionList.length - 1) {
+                        setQIndex((i) => i + 1);
+                      }
+                      void handleSubmit(opt.prompt);
                     }}
-                    className="munim-press flex w-full items-center gap-2.5 rounded-2xl border border-[#111714]/[0.07] bg-white/70 px-3 py-2 text-left text-xs font-medium text-[#111714] hover:bg-[#E4F0E9]"
+                    className="flex w-full items-center gap-3 py-2.5 text-left text-[12.5px] font-medium text-[#111714] transition-colors hover:text-[#15803D]"
                   >
-                    <span className="font-num flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#0F3321]/10 text-[11px] font-bold text-[#0F3321]">
+                    <span className="font-num flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111714]/[0.06] text-[11px] font-bold text-[#5D574C]">
                       {idx + 1}
                     </span>
-                    <span className="min-w-0 flex-1 truncate">{opt.label}</span>
+                    <span className="min-w-0 flex-1">{opt.label}</span>
                   </button>
                 ))}
-              </div>
-              {onDismissClarifying && (
-                <div className="mt-2 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={onDismissClarifying}
-                    className="text-[11px] font-semibold text-[#6B6559] hover:text-[#111714]"
-                  >
-                    Skip
-                  </button>
+
+                {/* Pencil "Something else" custom input row + Skip button */}
+                <div className="flex items-center gap-2.5 pt-2.5">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111714]/[0.05] text-[#6B6559]">
+                    <Pencil className="h-3 w-3" />
+                  </span>
+                  <input
+                    type="text"
+                    value={customAnswer}
+                    onChange={(e) => setCustomAnswer(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && customAnswer.trim()) {
+                        e.preventDefault();
+                        const val = customAnswer.trim();
+                        setCustomAnswer('');
+                        void handleSubmit(val);
+                      }
+                    }}
+                    placeholder="Something else"
+                    className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
+                  />
+                  {onDismissClarifying && (
+                    <button
+                      type="button"
+                      onClick={onDismissClarifying}
+                      className="rounded-xl border border-[#111714]/12 bg-[#FAF9F6]/80 px-3 py-1 text-[11px] font-semibold text-[#111714] hover:bg-[#EAE1D0]"
+                    >
+                      Skip
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           )}
 
@@ -642,7 +789,7 @@ export function AgentView({
             </div>
           )}
 
-          {/* Heavier Frosted Typing Bar OR VoicePill Dictation Mode */}
+          {/* Heavier Frosted Typing Bar w/ Verbatim ReactBits VoicePill + Detached Droplet Morph */}
           <div className="munim-glass-heavy relative flex min-h-[56px] items-center gap-1.5 rounded-[32px] px-2 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)]">
             <input
               ref={cameraInputRef}
@@ -667,190 +814,183 @@ export function AgentView({
               }}
             />
 
-            {dictating ? (
-              <VoicePill
-                onTranscribed={(text) => {
-                  setDictating(false);
-                  setDictationErr(null);
-                  setDraftInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
-                }}
-                onCancel={() => setDictating(false)}
-                onError={(msg) => {
-                  setDictationErr(msg);
-                  window.setTimeout(() => setDictationErr(null), 3500);
-                }}
-              />
-            ) : (
-              <>
+            <button
+              type="button"
+              onClick={() => setAttachMenuOpen((v) => !v)}
+              aria-label="Attach bill or run sample"
+              className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]/70"
+            >
+              <Plus className="h-5 w-5" />
+            </button>
+
+            {attachMenuOpen && (
+              <div className="munim-glass-heavy munim-modal-pop absolute bottom-16 left-0 z-40 w-64 rounded-2xl p-2 shadow-xl">
                 <button
                   type="button"
-                  onClick={() => setAttachMenuOpen((v) => !v)}
-                  aria-label="Attach bill or run sample"
-                  className="munim-press flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#313832] hover:bg-[#EAE1D0]/70"
-                >
-                  <Plus className="h-5 w-5" />
-                </button>
-
-                {attachMenuOpen && (
-                  <div className="munim-glass-heavy munim-modal-pop absolute bottom-16 left-0 z-40 w-64 rounded-2xl p-2 shadow-xl">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttachMenuOpen(false);
-                        cameraInputRef.current?.click();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                    >
-                      <Upload className="h-4 w-4 text-[#14532D]" />
-                      Snap bill photo (Camera)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAttachMenuOpen(false);
-                        fileInputRef.current?.click();
-                      }}
-                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                    >
-                      <FileSearch className="h-4 w-4 text-[#14532D]" />
-                      Upload PDF / WhatsApp batch
-                    </button>
-                    {onOpenFolderScan && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAttachMenuOpen(false);
-                          onOpenFolderScan();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
-                      >
-                        <FolderOpen className="h-4 w-4 text-[#14532D]" />
-                        Scan Folder (Gap-Filler)
-                      </button>
-                    )}
-                    <div className="my-1 border-t border-[#EAE1D0]" />
-                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
-                      Quick demo samples
-                    </div>
-                    {samples.slice(0, 3).map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => {
-                          setAttachMenuOpen(false);
-                          void onRunSample(s.id);
-                        }}
-                        className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs text-[#252B26] hover:bg-[#EFE9DC]"
-                      >
-                        <span className="truncate">{s.label || s.title || s.id}</span>
-                        <span
-                          className={`ml-2 shrink-0 text-[10px] font-bold ${
-                            s.expectedVerdict === 'HIGH' ? 'text-[#C2352B]' : 'text-[#15803D]'
-                          }`}
-                        >
-                          {s.expectedVerdict}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                <input
-                  type="text"
-                  value={draftInput}
-                  onChange={(e) => setDraftInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSubmit();
-                    }
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    cameraInputRef.current?.click();
                   }}
-                  placeholder="Ask Munim in Hindi or English…"
-                  className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
-                />
-
-                {/* Detached-at-Rest Water-Droplet Morph Cluster:
-                    Mic -> Dictation VoicePill (`gemini-transcribe-1`)
-                    Voice Orb -> Full Live Voice Mode
-                    Typing merges Mic into Voice Orb and rotates to Send! */}
-                <div className="relative flex h-10 w-[96px] shrink-0 items-center justify-end">
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-end"
-                    style={{ filter: hasDraft ? 'url(#munim-droplet-goo)' : 'none' }}
-                  >
-                    <span
-                      className="munim-droplet-move absolute right-[52px] h-9 w-9 rounded-full"
-                      style={{
-                        backgroundColor: isDark ? '#1e3c2d' : '#dde8e0',
-                        transform: hasDraft
-                          ? 'translate3d(52px, 0, 0) scale(0.55)'
-                          : 'translate3d(0, 0, 0) scale(1)',
-                      }}
-                    />
-                    <span
-                      className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
-                      style={{
-                        transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
-                      }}
-                    />
-                  </div>
-
-                  {/* Detached Mic Button -> VoicePill Dictation */}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
+                >
+                  <Upload className="h-4 w-4 text-[#14532D]" />
+                  Snap bill photo (Camera)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
+                >
+                  <FileSearch className="h-4 w-4 text-[#14532D]" />
+                  Upload PDF / WhatsApp batch
+                </button>
+                {onOpenFolderScan && (
                   <button
                     type="button"
-                    tabIndex={hasDraft ? -1 : 0}
-                    aria-hidden={hasDraft}
-                    onClick={() => setDictating(true)}
-                    title="Voice typing (dictate to chat)"
-                    aria-label="Dictate message"
-                    className="munim-droplet-move absolute right-[52px] z-10 flex h-9 w-9 items-center justify-center rounded-full text-[#0F3321]"
-                    style={{
-                      transform: hasDraft
-                        ? 'translate3d(44px, 0, 0) scale(0.45)'
-                        : 'translate3d(0, 0, 0) scale(1)',
-                      opacity: hasDraft ? 0 : 1,
-                      pointerEvents: hasDraft ? 'none' : 'auto',
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      onOpenFolderScan();
                     }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#161B17] hover:bg-[#EFE9DC]"
                   >
-                    <Mic className="h-[18px] w-[18px]" strokeWidth={2} />
+                    <FolderOpen className="h-4 w-4 text-[#14532D]" />
+                    Scan Folder (Gap-Filler)
                   </button>
-
-                  {/* Live Voice Orb OR Send Button */}
-                  <button
-                    type="button"
-                    disabled={loading && hasDraft}
-                    onClick={() => (hasDraft ? void handleSubmit() : void onToggleLiveVoice())}
-                    aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
-                    title={hasDraft ? 'Send message' : 'Open Live Voice Mode'}
-                    className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
-                  >
-                    <span
-                      className="munim-droplet-icon absolute flex items-center justify-center"
-                      style={{
-                        opacity: hasDraft ? 0 : 1,
-                        transform: hasDraft
-                          ? 'rotate(90deg) scale(0.35)'
-                          : 'rotate(0deg) scale(1)',
-                      }}
-                    >
-                      <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
-                    </span>
-                    <span
-                      className="munim-droplet-icon absolute flex items-center justify-center"
-                      style={{
-                        opacity: hasDraft ? 1 : 0,
-                        transform: hasDraft
-                          ? 'rotate(0deg) scale(1)'
-                          : 'rotate(-90deg) scale(0.35)',
-                      }}
-                    >
-                      <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
-                    </span>
-                  </button>
+                )}
+                <div className="my-1 border-t border-[#EAE1D0]" />
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#756F63]">
+                  Quick demo samples
                 </div>
-              </>
+                {samples.slice(0, 3).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      void onRunSample(s.id);
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs text-[#252B26] hover:bg-[#EFE9DC]"
+                  >
+                    <span className="truncate">{s.label || s.title || s.id}</span>
+                    <span
+                      className={`ml-2 shrink-0 text-[10px] font-bold ${
+                        s.expectedVerdict === 'HIGH' ? 'text-[#C2352B]' : 'text-[#15803D]'
+                      }`}
+                    >
+                      {s.expectedVerdict}
+                    </span>
+                  </button>
+                ))}
+              </div>
             )}
+
+            <input
+              type="text"
+              value={draftInput}
+              onChange={(e) => setDraftInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSubmit();
+                }
+              }}
+              placeholder="Ask Munim in Hindi or English…"
+              className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
+            />
+
+            {/* Detached-at-Rest Cluster: Verbatim ReactBits VoicePill + Live Voice Orb -> Send morph */}
+            <div className="relative flex h-10 w-[96px] shrink-0 items-center justify-end">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 flex items-center justify-end"
+                style={{ filter: hasDraft ? 'url(#munim-droplet-goo)' : 'none' }}
+              >
+                <span
+                  className="munim-droplet-move absolute right-[52px] h-9 w-9 rounded-full"
+                  style={{
+                    backgroundColor: isDark ? '#1e3c2d' : '#dde8e0',
+                    opacity: dictating ? 0 : 1,
+                    transform: hasDraft
+                      ? 'translate3d(52px, 0, 0) scale(0.55)'
+                      : 'translate3d(0, 0, 0) scale(1)',
+                  }}
+                />
+                <span
+                  className="munim-droplet-move h-10 w-10 rounded-full bg-[#0F3321]"
+                  style={{
+                    transform: hasDraft ? 'scale(1.06)' : 'scale(1)',
+                  }}
+                />
+              </div>
+
+              {/* Verbatim ReactBits VoicePill (swells leftward with live EQ bars + timer + slide-to-cancel!) */}
+              <div
+                className="munim-droplet-move absolute right-[52px] z-20 flex items-center justify-end"
+                style={{
+                  transform: hasDraft
+                    ? 'translate3d(44px, 0, 0) scale(0.45)'
+                    : 'translate3d(0, 0, 0) scale(1)',
+                  opacity: hasDraft ? 0 : 1,
+                  pointerEvents: hasDraft ? 'none' : 'auto',
+                }}
+              >
+                <VoicePill
+                  isDark={isDark}
+                  onActiveChange={(active) => {
+                    setDictating(active);
+                    if (active) triggerPulse();
+                  }}
+                  onTranscribed={(text) => {
+                    setDictationErr(null);
+                    setDraftInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+                  }}
+                  onError={(msg) => {
+                    setDictationErr(msg);
+                    window.setTimeout(() => setDictationErr(null), 3500);
+                  }}
+                />
+              </div>
+
+              {/* Live Voice Orb OR Send Button */}
+              <button
+                type="button"
+                disabled={loading && hasDraft}
+                onClick={() => {
+                  triggerPulse();
+                  if (hasDraft) void handleSubmit();
+                  else void onToggleLiveVoice();
+                }}
+                aria-label={hasDraft ? 'Send message' : 'Start live voice conversation'}
+                title={hasDraft ? 'Send message' : 'Open Live Voice Mode'}
+                className="munim-press relative z-20 flex h-10 w-10 items-center justify-center rounded-full text-[#F5EFE6] disabled:opacity-50"
+              >
+                <span
+                  className="munim-droplet-icon absolute flex items-center justify-center"
+                  style={{
+                    opacity: hasDraft ? 0 : 1,
+                    transform: hasDraft
+                      ? 'rotate(90deg) scale(0.35)'
+                      : 'rotate(0deg) scale(1)',
+                  }}
+                >
+                  <AudioLines className="h-[19px] w-[19px]" strokeWidth={2} />
+                </span>
+                <span
+                  className="munim-droplet-icon absolute flex items-center justify-center"
+                  style={{
+                    opacity: hasDraft ? 1 : 0,
+                    transform: hasDraft
+                      ? 'rotate(0deg) scale(1)'
+                      : 'rotate(-90deg) scale(0.35)',
+                  }}
+                >
+                  <Send className="h-[17px] w-[17px]" strokeWidth={2.2} />
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

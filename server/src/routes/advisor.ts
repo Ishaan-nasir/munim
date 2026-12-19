@@ -16,7 +16,7 @@ import {
   buildWorkspaceFinancialSummary,
   renderPurchaseRegisterCsv,
 } from '../advisor/ledger-advisor.js';
-import { updateBankAlertStatus } from '../integrations/gmail-store.js';
+import { listWorkspaceBankAlerts, updateBankAlertStatus } from '../integrations/gmail-store.js';
 import { logCall, logError } from '../config/logger.js';
 import { RATE_LIMITS } from '../config/models.js';
 import {
@@ -125,15 +125,17 @@ const queuedActionsMap = new Map<string, QueuedActionEntry>();
  * Loads all workspace persistence branches in parallel.
  */
 export async function loadWorkspaceBundle(workspaceId: string) {
-  const [listed, receivables, filings, brainFacts, itcDecisions, chats, profile] = await Promise.all([
-    getStore().listInvoices(workspaceId, 50),
-    listWorkspaceReceivables(workspaceId),
-    listWorkspaceGstFilings(workspaceId),
-    listWorkspaceBrainFacts(workspaceId),
-    getWorkspaceItcDecisions(workspaceId),
-    listWorkspaceChats(workspaceId),
-    getBusinessProfile(workspaceId),
-  ]);
+  const [listed, receivables, filings, brainFacts, itcDecisions, chats, profile, bankAlerts] =
+    await Promise.all([
+      getStore().listInvoices(workspaceId, 50),
+      listWorkspaceReceivables(workspaceId),
+      listWorkspaceGstFilings(workspaceId),
+      listWorkspaceBrainFacts(workspaceId),
+      getWorkspaceItcDecisions(workspaceId),
+      listWorkspaceChats(workspaceId),
+      getBusinessProfile(workspaceId),
+      listWorkspaceBankAlerts(workspaceId),
+    ]);
   return {
     invoices: listed.items,
     receivables,
@@ -142,6 +144,7 @@ export async function loadWorkspaceBundle(workspaceId: string) {
     itcDecisions,
     chats,
     profile,
+    bankAlerts,
   };
 }
 
@@ -206,6 +209,7 @@ export function buildAdvisorRouter(): Router {
         brainFacts: b.brainFacts,
         itcDecisions: b.itcDecisions,
         pastChats: b.chats,
+        bankAlerts: b.bankAlerts,
         conversationHistory: activeChat?.messages,
         ...(parsed.data.activeInvoiceId ? { activeInvoiceId: parsed.data.activeInvoiceId } : {}),
       });
@@ -264,8 +268,23 @@ export function buildAdvisorRouter(): Router {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     };
 
+    // Paced SSE queue so ThoughtLine + LatticeLoader visibly ticks through each real milestone (~520ms/step)
+    const STEP_MIN_GAP_MS = 520;
+    let lastStepSentAt = 0;
+    let stepChain: Promise<void> = Promise.resolve();
+    const queuePacedStep = (step: { label: string; detail?: string }) => {
+      stepChain = stepChain.then(async () => {
+        const wait = Math.max(0, STEP_MIN_GAP_MS - (Date.now() - lastStepSentAt));
+        if (wait > 0 && lastStepSentAt > 0) {
+          await new Promise((r) => setTimeout(r, wait));
+        }
+        sendEvent('step', step);
+        lastStepSentAt = Date.now();
+      });
+    };
+
     try {
-      sendEvent('step', { label: 'Opening workspace ledger context', detail: 'Loading Firestore branches' });
+      queuePacedStep({ label: 'Opening workspace ledger context', detail: 'Loading Firestore branches' });
       const b = await loadWorkspaceBundle(workspaceId);
       const activeChat = parsed.data.chatId
         ? b.chats.find((c) => c.id === parsed.data.chatId)
@@ -279,10 +298,13 @@ export function buildAdvisorRouter(): Router {
         brainFacts: b.brainFacts,
         itcDecisions: b.itcDecisions,
         pastChats: b.chats,
+        bankAlerts: b.bankAlerts,
         conversationHistory: activeChat?.messages,
         ...(parsed.data.activeInvoiceId ? { activeInvoiceId: parsed.data.activeInvoiceId } : {}),
-        onStep: (step) => sendEvent('step', step),
+        onStep: (step) => queuePacedStep(step),
       });
+      // Wait for all paced steps to finish rendering before sending the final answer
+      await stepChain;
       const savedChat = await appendChatExchange({
         workspaceId,
         ...(parsed.data.chatId ? { chatId: parsed.data.chatId } : {}),
@@ -346,18 +368,20 @@ export function buildAdvisorRouter(): Router {
       if (!current || current.status !== 'QUEUED') return;
       try {
         if (parsed.data.kind === 'send_reminder') {
-          await recordReminderAction({
-            workspaceId,
-            receivableId: parsed.data.targetId,
-            channel: parsed.data.payload?.channel ?? 'email',
-            subject: parsed.data.payload?.subject ?? 'Payment Reminder',
-          });
+          if (parsed.data.targetId !== 'custom') {
+            await recordReminderAction({
+              workspaceId,
+              receivableId: parsed.data.targetId,
+              channel: parsed.data.payload?.channel ?? 'email',
+              subject: parsed.data.payload?.subject ?? 'Payment Reminder',
+            });
+          }
           await recordWorkspaceActivity({
             workspaceId,
             action: 'REMINDER_DISPATCHED',
             entityType: 'receivable',
             entityId: parsed.data.targetId,
-            summary: `Dispatched ${parsed.data.payload?.channel ?? 'email'} reminder (${parsed.data.payload?.subject ?? parsed.data.targetId}) after 5s buffer`,
+            summary: `Dispatched ${parsed.data.payload?.channel ?? 'email'} (${parsed.data.payload?.subject ?? parsed.data.targetId})${parsed.data.payload?.toEmail ? ` to ${parsed.data.payload.toEmail}` : ''} after 5s buffer`,
             actorName: actor.name,
             actorRole: actor.role,
           });
