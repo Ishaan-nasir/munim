@@ -44,7 +44,7 @@ import {
 } from '../store/workspace-data.js';
 
 const askRequestSchema = z.object({
-  question: z.string().trim().min(2).max(500),
+  question: z.string().trim().min(2).max(2000),
   activeInvoiceId: z.string().trim().max(80).optional(),
   chatId: z.string().trim().max(80).optional(),
 });
@@ -188,7 +188,7 @@ export function buildAdvisorRouter(): Router {
       res.status(400).json({
         error: {
           code: 'INVALID_ADVISOR_QUERY',
-          message: 'Provide a `question` between 2 and 500 characters.',
+          message: 'Provide a `question` between 2 and 2000 characters.',
         },
       });
       return;
@@ -251,7 +251,7 @@ export function buildAdvisorRouter(): Router {
       res.status(400).json({
         error: {
           code: 'INVALID_ADVISOR_QUERY',
-          message: 'Provide a `question` between 2 and 500 characters.',
+          message: 'Provide a `question` between 2 and 2000 characters.',
         },
       });
       return;
@@ -283,6 +283,7 @@ export function buildAdvisorRouter(): Router {
       });
     };
 
+    const streamStartMs = Date.now();
     try {
       queuePacedStep({ label: 'Opening workspace ledger context', detail: 'Loading Firestore branches' });
       const b = await loadWorkspaceBundle(workspaceId);
@@ -322,6 +323,12 @@ export function buildAdvisorRouter(): Router {
             : {}),
         },
       });
+      // Guarantee at least 6s total thinking window so steps remain readable; zero extra wait if already >= 6s
+      const MIN_THINK_MS = 6000;
+      const remainingMs = MIN_THINK_MS - (Date.now() - streamStartMs);
+      if (remainingMs > 0) {
+        await new Promise((r) => setTimeout(r, remainingMs));
+      }
       sendEvent('done', {
         ...result,
         chatId: savedChat.id,

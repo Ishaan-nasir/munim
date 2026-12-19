@@ -853,7 +853,7 @@ const ADVISOR_AGENT_TOOLS = [
     type: 'function',
     name: 'present_question_card',
     description:
-      'Present 1 to 4 interactive numbered choice cards (with pagination, inline custom reply box, and Skip button) docked above the typing bar. Call this whenever the owner asks "any questions for me?", asks to put items/options in a card menu, or when a request is ambiguous across multiple parties, bills, or choices.',
+      'Present 1 to 4 interactive numbered choice cards (minimum 1, maximum 4) docked above the typing bar with pagination, inline custom reply box, and Skip button. Reason over the chat context first — do NOT always default to 3 questions; pass 1 question if a single decision suffices, or 2–4 only when distinct context-relevant decisions genuinely need input. Keep each option prompt concise (under 140 characters). Call this whenever the owner asks "any questions for me?", asks to put items/options in a card menu, or when a request is ambiguous across multiple parties, bills, or choices.',
     parameters: {
       type: 'object',
       properties: {
@@ -1092,7 +1092,7 @@ CRITICAL OPERATING RULES:
 2. Follow all \`standingRulesAndPreferences\` loaded from Business Memory (these persist across fresh chats).
 3. Use \`recentConversation\` carefully to resolve references like "draft one for Bharat Paints", "open the card instead", or "switch to firm tone".
 4. Whenever the owner asks to draft, prepare, write, send, or open ANY email/reminder/follow-up (whether an overdue reminder OR a custom email like requesting an advance), ALWAYS call \`draft_email_card\`. Never paste a plain-text email draft into your reply without opening the interactive card! (If you do not have an email on file for a party, politely tell them and offer \`present_question_card\` to pick a known contact or provide the email.)
-5. Whenever the owner asks "any questions for me?", asks for choices/reviews in a card menu, or when a request is ambiguous across multiple bills/customers/options, ALWAYS call \`present_question_card\` with 1-4 concise questions and clickable options.
+5. Whenever the owner asks "any questions for me?", asks for choices/reviews in a card menu, or when a request is ambiguous across multiple bills/customers/options, ALWAYS call \`present_question_card\` with **1 to 4** concise, context-relevant questions (minimum 1, maximum 4 — do NOT always generate 3 questions; reason about how many decisions are genuinely needed right now). Keep each option's \`prompt\` concise (under 140 characters).
 6. Whenever the owner states a standing workflow preference or rule (e.g., "whenever I ask for mail drafts open the card", "always include GSTIN", "hold bills above ₹50k"), ALWAYS call \`save_business_memory_rule\` so fresh future chats remember it permanently.
 7. Keep your final reply crisp, warm, complete (2-4 sentences, never cut off), matching the owner's language (natural Hinglish when Hindi/Hinglish is used, clean Indian English otherwise). When \`draft_email_card\` was called, confirm the preview card is ready right above the typing bar with a 5-second undo buffer (never claim it was sent automatically).`;
 

@@ -49,6 +49,7 @@ interface GeminiLiveOverlayProps {
   onCheckFrameNow: () => Promise<void>;
   onDecision: (invoiceId: string, decision: 'APPROVED' | 'REJECTED') => Promise<void>;
   onDismissVerifiedCard: () => void;
+  onInterrupt?: () => void;
   onEndCall: () => Promise<void>;
 }
 
@@ -82,6 +83,7 @@ export function GeminiLiveOverlay({
   onCheckFrameNow,
   onDecision,
   onDismissVerifiedCard,
+  onInterrupt,
   onEndCall,
 }: GeminiLiveOverlayProps) {
   const [muted, setMuted] = useState(false);
@@ -167,7 +169,7 @@ export function GeminiLiveOverlay({
   const coreScale = 1 + Math.min(0.28, audioLevel * 0.45);
   const statusLabel =
     voiceStatus === 'speaking'
-      ? 'Speaking'
+      ? 'Speaking · Speak or tap to interrupt'
       : voiceStatus === 'connecting'
         ? 'Connecting'
         : muted
@@ -344,8 +346,17 @@ export function GeminiLiveOverlay({
         className="relative z-10 flex shrink-0 flex-col items-center gap-3 px-4 pb-7 pt-1 sm:gap-4 sm:pb-8"
         style={{ paddingBottom: 'max(1.75rem, env(safe-area-inset-bottom))' }}
       >
-        {/* Eclipse Obsidian Core + Orbiting Luminous Emerald-Sage Crescent Rim */}
-        <div className="relative flex h-32 w-32 items-center justify-center sm:h-40 sm:w-40">
+        {/* Eclipse Obsidian Core + Orbiting Luminous Emerald-Sage Crescent Rim (tap to interrupt while speaking) */}
+        <button
+          type="button"
+          onClick={() => {
+            if (voiceStatus === 'speaking') onInterrupt?.();
+          }}
+          aria-label={voiceStatus === 'speaking' ? 'Tap to interrupt Munim' : 'Munim live voice orb'}
+          className={`relative flex h-32 w-32 items-center justify-center rounded-full focus:outline-none sm:h-40 sm:w-40 ${
+            voiceStatus === 'speaking' ? 'cursor-pointer active:scale-95 transition-transform' : 'cursor-default'
+          }`}
+        >
           {/* Outer atmospheric halo */}
           <span
             aria-hidden="true"
@@ -389,7 +400,7 @@ export function GeminiLiveOverlay({
               boxShadow: 'inset 0 6px 18px rgba(255,255,255,0.14)',
             }}
           />
-        </div>
+        </button>
 
         {/* Compact Reminder Preview + 5s FuseButton beneath orb when drafted during Live Voice */}
         {liveReminderDraft && (

@@ -115,6 +115,8 @@ export class MunimVoiceController {
   private playbackCtx: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private muteSinkNode: GainNode | null = null;
+  private bargeInFrames = 0;
   private nextPlayTime = 0;
   private activeSources = new Set<AudioBufferSourceNode>();
   private fallbackAudioEl: HTMLAudioElement | null = null;
@@ -341,6 +343,7 @@ export class MunimVoiceController {
     for (const src of this.activeSources) {
       try {
         src.stop();
+        src.disconnect();
       } catch {
         // Ignore already-stopped nodes
       }
@@ -348,6 +351,15 @@ export class MunimVoiceController {
     this.activeSources.clear();
     if (this.playbackCtx) {
       this.nextPlayTime = this.playbackCtx.currentTime;
+    }
+  }
+
+  public interrupt(): void {
+    this.clearAudioQueue();
+    this.finalizeModelTurn();
+    this.bargeInFrames = 0;
+    if (!this.closed) {
+      this.callbacks.onStatus('listening', 'Listening');
     }
   }
 
@@ -419,6 +431,20 @@ export class MunimVoiceController {
       const rms = Math.sqrt(sum / Math.max(1, input.length));
       this.callbacks.onLevel(Math.min(1, rms * 6));
 
+      // Local echo-cancelled barge-in: cut off queued 24kHz PCM immediately when human voice overrides playback
+      if (this.activeSources.size > 0 && !this.muted) {
+        if (rms > 0.085) {
+          this.bargeInFrames += 1;
+          if (this.bargeInFrames >= 4) {
+            this.interrupt();
+          }
+        } else {
+          this.bargeInFrames = 0;
+        }
+      } else {
+        this.bargeInFrames = 0;
+      }
+
       const pcm16 = downsampleTo16kInt16(input, this.captureCtx?.sampleRate ?? 48000);
       const b64 = bytesToBase64(new Uint8Array(pcm16.buffer));
       try {
@@ -433,8 +459,11 @@ export class MunimVoiceController {
       }
     };
 
+    this.muteSinkNode = this.captureCtx.createGain();
+    this.muteSinkNode.gain.value = 0;
     source.connect(this.processorNode);
-    this.processorNode.connect(this.captureCtx.destination);
+    this.processorNode.connect(this.muteSinkNode);
+    this.muteSinkNode.connect(this.captureCtx.destination);
   }
 
   private async handleToolCalls(
@@ -656,6 +685,8 @@ export class MunimVoiceController {
             if (content?.interrupted) {
               this.clearAudioQueue();
               this.finalizeOpenTurns();
+              this.callbacks.onStatus('listening', 'Listening');
+              return;
             }
             if (content?.modelTurn?.parts) {
               for (const part of content.modelTurn.parts) {
@@ -668,6 +699,10 @@ export class MunimVoiceController {
             if (content?.inputTranscription?.text) {
               const rawChunk = content.inputTranscription.text;
               if (rawChunk.trim()) {
+                if (this.activeSources.size > 0) {
+                  this.clearAudioQueue();
+                  this.callbacks.onStatus('listening', 'Listening');
+                }
                 this.finalizeModelTurn();
                 if (!this.activeUserTurn) {
                   this.turnSeq += 1;
@@ -775,9 +810,14 @@ export class MunimVoiceController {
 
   private async stopAudioOnly(): Promise<void> {
     this.clearAudioQueue();
+    this.bargeInFrames = 0;
     if (this.processorNode) {
       this.processorNode.disconnect();
       this.processorNode = null;
+    }
+    if (this.muteSinkNode) {
+      this.muteSinkNode.disconnect();
+      this.muteSinkNode = null;
     }
     if (this.captureCtx) {
       await this.captureCtx.close().catch(() => {});

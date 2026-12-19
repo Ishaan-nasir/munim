@@ -278,6 +278,16 @@ export async function createConstrainedLiveToken(
             } as never,
             systemInstruction: { parts: [{ text: systemInstruction }] },
             tools: tools as never,
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                disabled: false,
+                startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+                endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+                prefixPaddingMs: 120,
+                silenceDurationMs: 420,
+              },
+              activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+            } as never,
             inputAudioTranscription: {},
             outputAudioTranscription: {},
             sessionResumption: {},

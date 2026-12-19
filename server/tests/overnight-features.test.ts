@@ -473,6 +473,31 @@ describe('Munim Overnight Scope — Gemini 4, Live Vision, Batch Scan & Gmail Ba
       expect(customStatusRes.status).toBe(200);
       const customStatusJson = (await customStatusRes.json()) as { status: string };
       expect(customStatusJson.status).toBe('DISPATCHED');
+
+      // Multi-question combined advisor prompt (>500 chars, <=2000 chars) succeeds without HTTP 400
+      const longMultiQ = [
+        '1. Check Shree Balaji Traders INV-2026-0418 and INV-2026-0502 and explain every GSTIN mismatch flag and ITC block risk in exact rupees.',
+        '2. Verify Metro Switchgear Bengaluru MSB/26-27/884 against my current opening cash balance and 13-week cash forecast before approving.',
+        '3. List all overdue receivables with days overdue, contact email addresses, MSMED Act s.16 accrued interest, and trapped output GST amounts.',
+        '4. Summarize GSTR-1 and GSTR-3B return statuses with ARN codes and confirm whether any reverse ITC action is pending before filing.',
+        '5. Confirm my standing Business Memory rules so every future draft opens cleanly as a preview card above the typing bar.',
+      ].join('\n');
+      expect(longMultiQ.length).toBeGreaterThan(500);
+      expect(longMultiQ.length).toBeLessThanOrEqual(2000);
+
+      const askLongRes = await fetch(`${srv.baseUrl}/api/advisor/ask`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Munim-Client': 'web-v1',
+          'X-Demo-Workspace': 'demo-smb-01',
+        },
+        body: JSON.stringify({ question: longMultiQ }),
+      });
+      expect(askLongRes.status).toBe(200);
+      const askLongJson = (await askLongRes.json()) as { answer?: string; chatId?: string };
+      expect(typeof askLongJson.answer).toBe('string');
+      expect(askLongJson.chatId).toBeTruthy();
     } finally {
       await srv.close();
     }

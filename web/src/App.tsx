@@ -1158,6 +1158,7 @@ export function App() {
               await refreshWorkspace();
             }}
             onDismissVerifiedCard={() => setLiveVerifiedInvoice(null)}
+            onInterrupt={() => voiceCtrlRef.current?.interrupt()}
             onEndCall={async () => {
               setLiveVerifiedInvoice(null);
               await handleStopVoice();

@@ -110,12 +110,15 @@ interface AgentViewProps {
   theme?: MunimTheme;
 }
 
-function renderFormattedText(raw: string) {
+function renderFormattedText(raw: string, isDark = false) {
   const tokens = raw.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return tokens.map((tok, idx) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-[#111714]">
+        <strong
+          key={idx}
+          className={`font-semibold ${isDark ? 'text-white' : 'text-[#111714]'}`}
+        >
           {tok.slice(2, -2)}
         </strong>
       );
@@ -124,7 +127,11 @@ function renderFormattedText(raw: string) {
       return (
         <code
           key={idx}
-          className="font-code-id rounded-md bg-[#111714]/[0.06] px-1.5 py-0.5 text-[12.5px] font-medium text-[#0F3321]"
+          className={`font-code-id rounded-md px-1.5 py-0.5 text-[12.5px] font-medium ${
+            isDark
+              ? 'border border-[#6EE7B7]/25 bg-[#0D1E16] text-[#6EE7B7]'
+              : 'bg-[#111714]/[0.06] text-[#0F3321]'
+          }`}
         >
           {tok.slice(1, -1)}
         </code>
@@ -173,6 +180,7 @@ export function AgentView({
   const [draftInput, setDraftInput] = useState('');
   const [customAnswer, setCustomAnswer] = useState('');
   const [qIndex, setQIndex] = useState(0);
+  const [qDir, setQDir] = useState<'next' | 'prev'>('next');
   const [collectedAnswers, setCollectedAnswers] = useState<Record<number, string>>({});
   const [dictating, setDictating] = useState(false);
   const [dictationErr, setDictationErr] = useState<string | null>(null);
@@ -181,8 +189,25 @@ export function AgentView({
   const [pulseKey, setPulseKey] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barWidth, setBarWidth] = useState(342);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const update = () => {
+      const inner = Math.max(240, el.clientWidth - 20);
+      setBarWidth(inner);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const voiceReach = Math.max(116, Math.min(480, Math.round(barWidth - 152)));
 
   const isDark = theme === 'dark';
   const isVoiceLive =
@@ -201,25 +226,28 @@ export function AgentView({
 
   useEffect(() => {
     setQIndex(0);
+    setQDir('next');
     setCustomAnswer('');
     setCollectedAnswers({});
   }, [questionList.length, questionList[0]?.question]);
 
   const handleQuestionAnswer = (answerLabel: string, answerPrompt: string) => {
-    const nextMap = { ...collectedAnswers, [qIndex]: answerPrompt };
+    const nextMap = { ...collectedAnswers, [qIndex]: answerPrompt || answerLabel };
     setCollectedAnswers(nextMap);
     setCustomAnswer('');
     if (questionList.length > 1 && qIndex < questionList.length - 1) {
+      setQDir('next');
       setQIndex((i) => i + 1);
       return;
     }
-    const combined =
+    const combinedRaw =
       questionList.length > 1
         ? questionList
-            .map((q, idx) => (nextMap[idx] ? `${idx + 1}. ${q.question} → ${nextMap[idx]}` : null))
+            .map((_, idx) => (nextMap[idx] ? `${idx + 1}. ${nextMap[idx]}` : null))
             .filter(Boolean)
             .join('\n')
         : answerPrompt || answerLabel;
+    const combined = combinedRaw.slice(0, 1900);
     setCollectedAnswers({});
     onDismissClarifying?.();
     if (combined.trim()) void handleSubmit(combined);
@@ -228,16 +256,17 @@ export function AgentView({
   const handleQuestionSkip = () => {
     setCustomAnswer('');
     if (questionList.length > 1 && qIndex < questionList.length - 1) {
+      setQDir('next');
       setQIndex((i) => i + 1);
       return;
     }
     const priorEntries = questionList
-      .map((q, idx) => (collectedAnswers[idx] ? `${idx + 1}. ${q.question} → ${collectedAnswers[idx]}` : null))
+      .map((_, idx) => (collectedAnswers[idx] ? `${idx + 1}. ${collectedAnswers[idx]}` : null))
       .filter(Boolean);
     setCollectedAnswers({});
     onDismissClarifying?.();
     if (priorEntries.length > 0) {
-      void handleSubmit(priorEntries.join('\n'));
+      void handleSubmit(priorEntries.join('\n').slice(0, 1900));
     }
   };
 
@@ -528,22 +557,36 @@ export function AgentView({
                   }`}
                 >
                   {msg.role === 'user' ? (
-                    <div className="max-w-[84%] rounded-[22px] rounded-br-md border border-[#111714]/[0.06] bg-[#EAE6DC]/90 px-4 py-2.5 text-[14px] leading-relaxed text-[#111714] backdrop-blur-md">
+                    <div
+                      className={`max-w-[84%] rounded-[22px] rounded-br-md border px-4 py-2.5 text-[14px] leading-relaxed backdrop-blur-md ${
+                        isDark
+                          ? 'border-[#6EE7B7]/20 bg-[#172820] text-[#F2F4F3] shadow-[0_6px_18px_rgba(0,0,0,0.35)]'
+                          : 'border-[#111714]/[0.06] bg-[#EAE6DC]/90 text-[#111714]'
+                      }`}
+                    >
                       {msg.text}
                     </div>
                   ) : (
                     <div className="munim-glass-heavy max-w-[94%] space-y-3 rounded-[24px] p-4 sm:max-w-[90%]">
                       <div>
                         {msg.toolUsed && (
-                          <div className="mb-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-[#6B6559]">
+                          <div
+                            className={`mb-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider ${
+                              isDark ? 'text-[#9BA59F]' : 'text-[#6B6559]'
+                            }`}
+                          >
                             <span>Verified from ledger</span>
                             <span className="font-code-id text-[10px] opacity-80">
                               {msg.toolUsed}
                             </span>
                           </div>
                         )}
-                        <p className="whitespace-pre-line text-[14px] leading-relaxed text-[#111714]">
-                          {renderFormattedText(msg.text)}
+                        <p
+                          className={`whitespace-pre-line text-[14px] leading-relaxed ${
+                            isDark ? 'text-[#EFF3F1]' : 'text-[#111714]'
+                          }`}
+                        >
+                          {renderFormattedText(msg.text, isDark)}
                         </p>
                       </div>
 
@@ -697,29 +740,20 @@ export function AgentView({
         </div>
       </div>
 
-      {/* Verbatim WebGL2 Oval Antigravity Ring framed around/above typing bar */}
+      {/* Floating Action Stack w/ Image-5 Concentric Oval Antigravity Ring Hugging the Typing Bar */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-        <div className="pointer-events-none absolute inset-x-0 bottom-[56px] mx-auto max-w-2xl px-1 lg:bottom-2">
-          <AntigravityField
-            active={isVoiceLive || loading || thoughtRunning || dictating}
-            pulseKey={pulseKey}
-            theme={theme}
-            className="h-52 sm:h-60"
-          />
-        </div>
-
         {/* Soft bottom fade scrim */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-28"
           style={{
             background: isDark
-              ? 'linear-gradient(to top, rgba(9,12,10,0.92) 45%, rgba(9,12,10,0) 100%)'
-              : 'linear-gradient(to top, rgba(246,245,241,0.92) 45%, rgba(246,245,241,0) 100%)',
+              ? 'linear-gradient(to top, rgba(9,12,10,0.92) 48%, rgba(9,12,10,0) 100%)'
+              : 'linear-gradient(to top, rgba(246,245,241,0.92) 48%, rgba(246,245,241,0) 100%)',
           }}
         />
 
-        <div className="pointer-events-auto absolute inset-x-0 bottom-[74px] mx-auto max-w-2xl space-y-2.5 px-4 sm:px-6 lg:bottom-5">
+        <div className="pointer-events-auto absolute inset-x-0 bottom-[88px] z-10 mx-auto max-w-2xl space-y-2.5 px-4 sm:px-6 lg:bottom-9">
           {/* Docked Email / Action Preview Card (ABOVE typing bar!) */}
           {effectiveDockedDraft && (
             <ReminderApprovalCard
@@ -730,20 +764,32 @@ export function AgentView({
             />
           )}
 
-          {/* Image-2 Docked Numbered Interactive Question Card w/ Pagination & Inline Custom Input */}
+          {/* Image-2 Docked Numbered Interactive Question Card w/ Smooth Slide Pagination */}
           {!effectiveDockedDraft && activeQuestion && (
-            <div className="munim-glass-heavy munim-modal-pop rounded-[26px] border border-[#111714]/12 p-4 shadow-2xl">
+            <div className="munim-glass-heavy munim-modal-pop overflow-hidden rounded-[26px] border border-[#111714]/12 p-4 shadow-2xl">
               <div className="flex items-start justify-between gap-2 pb-2.5">
-                <p className="text-[13.5px] font-semibold leading-snug text-[#111714]">
-                  {activeQuestion.question}
-                </p>
+                <div
+                  key={`qh_${qIndex}_${activeQuestion.question.slice(0, 20)}`}
+                  className={`min-w-0 flex-1 ${qDir === 'next' ? 'munim-slide-right' : 'munim-slide-left'}`}
+                >
+                  <p
+                    className={`text-[13.5px] font-semibold leading-snug ${
+                      isDark ? 'text-[#F2F4F3]' : 'text-[#111714]'
+                    }`}
+                  >
+                    {activeQuestion.question}
+                  </p>
+                </div>
                 <div className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium text-[#6B6559]">
                   {questionList.length > 1 && (
                     <>
                       <button
                         type="button"
                         disabled={qIndex === 0}
-                        onClick={() => setQIndex((i) => Math.max(0, i - 1))}
+                        onClick={() => {
+                          setQDir('prev');
+                          setQIndex((i) => Math.max(0, i - 1));
+                        }}
                         aria-label="Previous question"
                         className="rounded p-0.5 hover:bg-[#111714]/8 disabled:opacity-35"
                       >
@@ -755,7 +801,10 @@ export function AgentView({
                       <button
                         type="button"
                         disabled={qIndex >= questionList.length - 1}
-                        onClick={() => setQIndex((i) => Math.min(questionList.length - 1, i + 1))}
+                        onClick={() => {
+                          setQDir('next');
+                          setQIndex((i) => Math.min(questionList.length - 1, i + 1));
+                        }}
                         aria-label="Next question"
                         className="rounded p-0.5 hover:bg-[#111714]/8 disabled:opacity-35"
                       >
@@ -776,7 +825,12 @@ export function AgentView({
                 </div>
               </div>
 
-              <div className="divide-y divide-[#111714]/[0.06] border-t border-[#111714]/[0.06]">
+              <div
+                key={`qo_${qIndex}_${activeQuestion.question.slice(0, 20)}`}
+                className={`divide-y divide-[#111714]/[0.06] border-t border-[#111714]/[0.06] ${
+                  qDir === 'next' ? 'munim-slide-right' : 'munim-slide-left'
+                }`}
+              >
                 {activeQuestion.options.slice(0, 4).map((opt, idx) => {
                   const chosen = collectedAnswers[qIndex] === opt.prompt;
                   return (
@@ -785,14 +839,22 @@ export function AgentView({
                       type="button"
                       onClick={() => handleQuestionAnswer(opt.label, opt.prompt)}
                       className={`flex w-full items-center gap-3 rounded-xl px-1 py-2.5 text-left text-[12.5px] font-medium transition-colors hover:text-[#15803D] ${
-                        chosen ? 'bg-[#E6F2EA] text-[#14532D]' : 'text-[#111714]'
+                        chosen
+                          ? isDark
+                            ? 'bg-[#173023] text-[#6EE7B7]'
+                            : 'bg-[#E6F2EA] text-[#14532D]'
+                          : isDark
+                            ? 'text-[#F2F4F3]'
+                            : 'text-[#111714]'
                       }`}
                     >
                       <span
                         className={`font-num flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${
                           chosen
                             ? 'bg-[#14532D] text-white'
-                            : 'bg-[#111714]/[0.06] text-[#5D574C]'
+                            : isDark
+                              ? 'bg-white/10 text-[#9BA59F]'
+                              : 'bg-[#111714]/[0.06] text-[#5D574C]'
                         }`}
                       >
                         {idx + 1}
@@ -801,36 +863,42 @@ export function AgentView({
                     </button>
                   );
                 })}
+              </div>
 
-                {/* Pencil "Something else" custom input row + Skip button */}
-                <div className="flex items-center gap-2.5 pt-2.5">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111714]/[0.05] text-[#6B6559]">
-                    <Pencil className="h-3 w-3" />
-                  </span>
-                  <input
-                    type="text"
-                    value={customAnswer}
-                    onChange={(e) => setCustomAnswer(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && customAnswer.trim()) {
-                        e.preventDefault();
-                        const val = customAnswer.trim();
-                        handleQuestionAnswer(val, val);
-                      }
-                    }}
-                    placeholder="Something else"
-                    className="min-w-0 flex-1 bg-transparent text-[12.5px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
-                  />
-                  {onDismissClarifying && (
-                    <button
-                      type="button"
-                      onClick={handleQuestionSkip}
-                      className="rounded-xl border border-[#111714]/12 bg-[#FAF9F6]/80 px-3 py-1 text-[11px] font-semibold text-[#111714] hover:bg-[#EAE1D0]"
-                    >
-                      {qIndex < questionList.length - 1 ? 'Skip' : 'Skip & send'}
-                    </button>
-                  )}
-                </div>
+              {/* Pencil "Something else" custom input row + Skip button */}
+              <div className="flex items-center gap-2.5 border-t border-[#111714]/[0.06] pt-2.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#111714]/[0.05] text-[#6B6559]">
+                  <Pencil className="h-3 w-3" />
+                </span>
+                <input
+                  type="text"
+                  value={customAnswer}
+                  onChange={(e) => setCustomAnswer(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && customAnswer.trim()) {
+                      e.preventDefault();
+                      const val = customAnswer.trim();
+                      handleQuestionAnswer(val, val);
+                    }
+                  }}
+                  placeholder="Something else"
+                  className={`min-w-0 flex-1 bg-transparent text-[12.5px] placeholder:text-[#756F63] focus:outline-none ${
+                    isDark ? 'text-[#F2F4F3]' : 'text-[#111714]'
+                  }`}
+                />
+                {onDismissClarifying && (
+                  <button
+                    type="button"
+                    onClick={handleQuestionSkip}
+                    className={`rounded-xl border px-3 py-1 text-[11px] font-semibold ${
+                      isDark
+                        ? 'border-white/15 bg-white/10 text-[#F2F4F3] hover:bg-white/15'
+                        : 'border-[#111714]/12 bg-[#FAF9F6]/80 text-[#111714] hover:bg-[#EAE1D0]'
+                    }`}
+                  >
+                    {qIndex < questionList.length - 1 ? 'Skip' : 'Skip & send'}
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -841,8 +909,24 @@ export function AgentView({
             </div>
           )}
 
-          {/* Heavier Frosted Typing Bar w/ Verbatim ReactBits VoicePill + Detached Droplet Morph */}
-          <div className="munim-glass-heavy relative flex min-h-[56px] items-center gap-1.5 rounded-[32px] px-2 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)]">
+          {/* Typing Bar Wrapper w/ Image-5 Concentric Oval Dot Halo wrapping ALL 4 sides */}
+          <div className="relative">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-4 -top-[66px] -bottom-[36px] z-0"
+            >
+              <AntigravityField
+                active={isVoiceLive || loading || thoughtRunning || dictating}
+                pulseKey={pulseKey}
+                theme={theme}
+              />
+            </div>
+
+            {/* Heavier Frosted Typing Bar w/ Verbatim ReactBits VoicePill + Detached Droplet Morph */}
+            <div
+              ref={barRef}
+              className="munim-glass-heavy relative z-10 flex min-h-[56px] items-center gap-1.5 rounded-[32px] px-2 py-2 shadow-[0_14px_38px_rgba(15,51,33,0.12)]"
+            >
             <input
               ref={cameraInputRef}
               type="file"
@@ -875,12 +959,6 @@ export function AgentView({
               >
                 <Plus className="h-5 w-5" />
               </button>
-            )}
-
-            {dictating && (
-              <span className="pl-2 text-xs font-semibold text-[#15803D]">
-                Listening…
-              </span>
             )}
 
             {attachMenuOpen && (
@@ -947,7 +1025,7 @@ export function AgentView({
               </div>
             )}
 
-            {!dictating ? (
+            {!dictating && (
               <input
                 type="text"
                 value={draftInput}
@@ -958,17 +1036,17 @@ export function AgentView({
                     void handleSubmit();
                   }
                 }}
-                placeholder="Ask Munim in Hindi or English…"
-                className="min-w-0 flex-1 bg-transparent px-1.5 text-[14px] text-[#111714] placeholder:text-[#756F63] focus:outline-none"
+                placeholder="Ask Munim in Hindi or English"
+                className={`min-w-0 flex-1 bg-transparent px-1.5 text-[13.5px] placeholder:text-[#756F63] focus:outline-none ${
+                  isDark ? 'text-[#F2F4F3]' : 'text-[#111714]'
+                }`}
               />
-            ) : (
-              <div className="min-w-0 flex-1" />
             )}
 
-            {/* Detached-at-Rest Cluster: Verbatim ReactBits VoicePill transforms bar when active */}
+            {/* Detached-at-Rest Cluster: Verbatim ReactBits VoicePill owns full bar width when active */}
             <div
               className={`relative flex h-10 shrink-0 items-center justify-end transition-all duration-200 ${
-                dictating ? 'w-auto' : 'w-[96px]'
+                dictating ? 'w-full' : 'w-[96px]'
               }`}
             >
               {!dictating && (
@@ -995,10 +1073,10 @@ export function AgentView({
                 </div>
               )}
 
-              {/* Verbatim ReactBits VoicePill — cleanly occupies bar when active (no overlapping text!) */}
+              {/* Verbatim ReactBits VoicePill — cleanly occupies bar when active (zero overlapping text!) */}
               <div
                 className={`munim-droplet-move z-20 flex items-center justify-end ${
-                  dictating ? 'relative' : 'absolute right-[52px]'
+                  dictating ? 'relative w-full pr-0.5' : 'absolute right-[52px]'
                 }`}
                 style={{
                   transform: hasDraft
@@ -1011,7 +1089,7 @@ export function AgentView({
                 <VoicePill
                   isDark={isDark}
                   size={dictating ? 38 : 36}
-                  reach={dictating ? 156 : 120}
+                  reach={voiceReach}
                   onActiveChange={(active) => {
                     setDictating(active);
                     if (active) triggerPulse();
@@ -1066,6 +1144,7 @@ export function AgentView({
                 </button>
               )}
             </div>
+          </div>
           </div>
         </div>
       </div>
