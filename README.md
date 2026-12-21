@@ -11,8 +11,9 @@ Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an
 
 <br/>
 
-[![Live Demo](https://img.shields.io/badge/Live_demo-Cloud_Run_%C2%B7_asia--south1-0F3321?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
-[![Android APK](https://img.shields.io/badge/Download-Android_APK-C9A55C?style=for-the-badge&logo=android&logoColor=141A16)](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)
+[![Demo Video](https://img.shields.io/badge/Watch-Demo_Video-C9A55C?style=for-the-badge&logo=youtube&logoColor=141A16)](https://youtu.be/G73keQlGrvE)
+[![Android APK](https://img.shields.io/badge/Download-Android_APK-0F3321?style=for-the-badge&logo=android&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)
+[![Live Demo](https://img.shields.io/badge/Cloud_Run-Rehosting_Soon-5C625D?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
 
 ![Gemini 4](https://img.shields.io/badge/Gemini_4-Helium_%2B_Hydrogen_%2B_Neon-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
 ![Gemini Decision 2](https://img.shields.io/badge/Gate-gemini--decision--2-1a73e8?style=flat-square&logo=googlegemini&logoColor=white)
@@ -25,7 +26,7 @@ Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an
 
 <br/><br/>
 
-<img src="docs/media/hero-check.svg" width="880" alt="Munim scanning a Shree Balaji Traders GST invoice, flagging an invalid GSTIN check digit and duplicate bill in integer paise, speaking a Hindi warning, and logging the owner's Reject tap to Firestore"/>
+<img src="docs/media/hero-showcase.png" width="880" alt="Munim mobile UI showcase showing Calm-Luxury Light Mode Advisor Home and Dark Mode multi-turn agent chat side by side"/>
 <br/>
 <sub>Gemini reads messy bills &amp; live camera frames, backend code checks totals, GSTINs, UTR bank alerts, and duplicates in <code>BigInt</code> paise, Munim speaks the flags in Hindi/English, and the owner taps Approve or Reject.</sub>
 
@@ -121,15 +122,15 @@ Munim uses an original editorial fintech visual system documented in [`brand/BRA
 
 <div align="center">
 
-<img src="docs/media/checks.svg" width="880" alt="Three-band verification flow: Gemini extracts raw bill strings, backend code casts totals to BigInt paise (4956000n), runs six checks, and scores the bill HIGH RISK"/>
+<img src="docs/media/showcase-home-voice.png" width="880" alt="Munim Light Mode Advisor Home alongside live VoicePill dictation overlay with subtle rainbow dot orbit around the typing bar"/>
 <br/>
-<sub><b>1. Gemini reads. Code checks the money.</b> Raw bill strings are cast to <code>BigInt</code> paise (<code>4956000n</code>) before backend checks compute the risk score.</sub>
+<sub><b>1. Advisor Home &amp; Live Dictation.</b> Calm-luxury frosted mobile UI opening straight on Advisor with quick bill checks, smart suggestions, Gemini 4 Live voice, and zero-overlap <code>VoicePill</code> dictation.</sub>
 
 <br/><br/>
 
-<img src="docs/media/voice-approve.svg" width="880" alt="Two-stage voice check: owner asks in Hindi, gemini-4-live calls get_invoice_verdict for verified JSON, speaks the warning in Hinglish, and logs the owner's Reject tap to Firestore"/>
+<img src="docs/media/showcase-agent-dark.png" width="880" alt="Munim multi-turn Ledger Agent answer showing Thought for 14.7s trace and exact workspace totals next to Calm-Luxury Dark Mode chat"/>
 <br/>
-<sub><b>2. Voice &amp; live camera check + owner approval gate.</b> <code>gemini-4-live</code> calls backend tools (<code>get_invoice_verdict</code>, <code>verify_live_frame</code>, <code>get_bank_alerts_and_inbox</code>) before speaking and waits for explicit approval.</sub>
+<sub><b>2. Verified Ledger Answers &amp; Dark Mode.</b> Multi-turn Gemini 4 tool-calling agent with live <code>ThoughtLine</code> reasoning trace, clickable ledger sources, exact <code>BigInt</code> paise figures, and high-contrast Dark Mode.</sub>
 
 </div>
 
@@ -137,7 +138,12 @@ Munim uses an original editorial fintech visual system documented in [`brand/BRA
 
 ## 🎬 The 60-second demo
 
-Sign in on **[https://munim-cwwm3j2fea-el.a.run.app](https://munim-cwwm3j2fea-el.a.run.app)** or open **[munim-app.apk](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)** with the pre-seeded Cloud Firestore workspace (`ishaan@nasirelectricals.in`):
+Watch the **2-minute phone walkthrough: [youtu.be/G73keQlGrvE](https://youtu.be/G73keQlGrvE)**.
+
+> [!NOTE]
+> The sprint lab GCP project (`geminisprint26del-4687`) went offline after the event window closed; migration to a fresh Cloud Run deployment is queued. Full source, signed APK ([`android/munim-app.apk`](android/munim-app.apk)), and the demo video remain available below.
+
+When running live (or locally against the pre-seeded Cloud Firestore workspace `ishaan@nasirelectricals.in`):
 
 1. **Overview & Bank Radar:** Open **Overview** (`Dashboard`) to inspect live cash (`₹6,40,000`), net inflows/outflows, and matched Gmail bank alert radar (`HDFC **4821`, `ICICI **9104`).
 2. **Snap / Live Camera Check (`gemini-4-live`):** Start **Voice / Live Mode**, switch on **Camera** or **Share Screen**, point at a supplier invoice, and ask *"Ye bill pay karun?"* — `gemini-4-live` invokes `verify_live_frame`, catches any invalid GSTIN checksum or `bank_debit_match` UTR conflict, explains it in Hinglish, and shows an inline **Approve / Reject** card.
@@ -240,8 +246,9 @@ flowchart TD
 ## 🚀 Getting started
 
 > [!NOTE]
-> **Live Cloud Run (`asia-south1`):** **[`https://munim-cwwm3j2fea-el.a.run.app`](https://munim-cwwm3j2fea-el.a.run.app)**
-> **Signed Android APK:** **[`https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk`](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)** (source in [`android/`](android/README.md))
+> **Demo Video (2m 22s):** **[`https://youtu.be/G73keQlGrvE`](https://youtu.be/G73keQlGrvE)**
+> **Signed Android APK:** [`android/munim-app.apk`](android/munim-app.apk) (source in [`android/`](android/README.md))
+> **Cloud Run (`asia-south1`):** Previous sprint lab URL (`https://munim-cwwm3j2fea-el.a.run.app`) went offline when the event lab project (`geminisprint26del-4687`) closed; rehosting onto a fresh project is queued.
 
 ### Environment variables
 
@@ -263,7 +270,7 @@ Copy `.env.example` to `.env` (never commit `.env` or keys—blocked in [`.gitig
 git clone https://github.com/Ishaan-nasir/munim.git
 cd munim
 
-# 2. Run all 33 deterministic engine, API & security tests
+# 2. Run all 35 deterministic engine, API & security tests
 cd server
 npm install
 npm test
@@ -283,7 +290,7 @@ node dist/index.js
 
 | Area | Status / Result | Notes |
 |---|---|---|
-| **Deterministic Engine, Security & Overnight Tests** (`cd server && npm test`) | **33 / 33 passed** (3 files) | Covers mod-36 GSTIN, `BigInt` paise math, GST 2.0 slabs, duplicate/UTR bank match, SPF/DKIM & injection checks, `/api/integrations/gmail/*`, and `/api/ingest/batch-scan` |
+| **Deterministic Engine, Security & Overnight Tests** (`cd server && npm test`) | **35 / 35 passed** (3 files) | Covers mod-36 GSTIN, `BigInt` paise math, GST 2.0 slabs, duplicate/UTR bank match, SPF/DKIM & injection checks, `/api/integrations/gmail/*`, and `/api/ingest/batch-scan` |
 | **Live Gemini 4 Synthetic Stress-Test** (external CLYVE synthetic fixtures) | **Verified cleanly** | `gemini-decision-2` -> `gemini-4-helium` (`minimal`) extracted 1–4 line bills accurately and caught synthetic `"00"` GSTIN state code + PO-number-as-amount mismatch |
 | **Live Gemini 4 Pipeline Eval** (`cd server && npx tsx scripts/run-eval.ts`) | **15 / 15 passed** | Caught **8 / 8** planted traps & passed **2 / 2** clean bills with **0 false alarms** |
 | **Brand Kit & Cross-Surface UI** | **Shipped** | Geometric Ledger-Shield monogram in SVG/PNG/Android Adaptive Icon + editorial redesign across Overview, Bills, Receivables, GST & ITC, Review Queue, Memory, History, Settings, & Auth |
