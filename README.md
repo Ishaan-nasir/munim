@@ -26,9 +26,9 @@ Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an
 
 <br/><br/>
 
-<img src="docs/media/hero-phone-anim.gif" width="840" alt="Animated Munim mobile UI cycling directly on the phone screen: Advisor Home, live VoicePill dictation, verified Ledger Agent with ThoughtLine trace, and Calm-Luxury Dark Mode"/>
+<img src="docs/media/usage-voice-flow.gif" width="820" alt="Step-by-step Munim voice workflow: tap mic on mobile Home, live VoicePill dictation, ThoughtLine ledger lookup across 38 Firestore nodes, and verified answer with sources"/>
 <br/>
-<sub>Live UI recording on the phone: Advisor Home → <code>VoicePill</code> dictation → verified Ledger Agent (<code>BigInt</code> paise) → Calm-Luxury Dark Mode.</sub>
+<sub><b>How it works — Ask by voice:</b> Tap the mic in Hindi or English → <code>gemini-4-live</code> transcribes &amp; queries 38 indexed Firestore nodes → returns exact <code>BigInt</code> paise figures with clickable sources.</sub>
 
 </div>
 
@@ -122,15 +122,15 @@ Munim uses an original editorial fintech visual system documented in [`brand/BRA
 
 <div align="center">
 
-<img src="docs/media/dashboard-radar-anim.gif" width="840" alt="Animated Munim Overview Dashboard showing ₹6,40,000 cash balance, HDFC **4821 and ICICI **9104 Gmail bank alert cards, and 76% Safe Cash Ratio"/>
+<img src="docs/media/usage-bill-check.gif" width="820" alt="Deterministic Bill Shield checking Shree Balaji Traders INV-2026-0418: GSTIN mod-36 FAIL, duplicate FAIL, line-item math PASS, GST split PASS, stamping HIGH RISK and holding NEFT payout"/>
 <br/>
-<sub><b>1. Gmail &amp; Bank Alert Radar.</b> Last-4 <code>HDFC **4821</code> &amp; <code>ICICI **9104</code> email alerts auto-match paid UTR conflicts, customer credits, and 9-week cash runway.</sub>
+<sub><b>1. Bill Shield verification flow.</b> Pure TypeScript checks run in integer paise (<code>4956000n</code>) — catching invalid GSTIN check digits and FY duplicates before any NEFT payout leaves the account.</sub>
 
 <br/><br/>
 
-<img src="docs/media/shield-proof-anim.gif" width="840" alt="Animated Munim Bill Shield Engine showing 7 deterministic PASS checks on desktop followed by the mobile GSTIN mod-36 FAIL HIGH alert inset popping in"/>
+<img src="docs/media/usage-bank-match.gif" width="820" alt="Gmail read-only HDFC **4821 debit email alert matching unpaid invoice INV-2026-0418 by exact paise (4956000n) and triggering bank_debit_match duplicate shield"/>
 <br/>
-<sub><b>2. Bill Shield: 7 pure-code checks + mobile FAIL alert.</b> Deterministic <code>BigInt</code> checks verify GSTIN mod-36 checksums, tax splits, duplicates, and line math—blocking risky payouts before NEFT goes out.</sub>
+<sub><b>2. Gmail last-4 bank alert matching.</b> Verified SPF/DKIM debit alerts on saved digits (<code>HDFC **4821</code>, <code>ICICI **9104</code>) match pending bills in exact paise to block double payments and surface 1-tap customer credit confirmations.</sub>
 
 <br/><br/>
 
