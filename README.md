@@ -26,9 +26,9 @@ Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an
 
 <br/><br/>
 
-<img src="docs/media/hero-showcase.png" width="880" alt="Munim mobile UI showcase showing Calm-Luxury Light Mode Advisor Home and Dark Mode multi-turn agent chat side by side"/>
+<img src="docs/media/hero-phone-anim.gif" width="840" alt="Animated Munim mobile UI cycling directly on the phone screen: Advisor Home, live VoicePill dictation, verified Ledger Agent with ThoughtLine trace, and Calm-Luxury Dark Mode"/>
 <br/>
-<sub>Gemini reads messy bills &amp; live camera frames, backend code checks totals, GSTINs, UTR bank alerts, and duplicates in <code>BigInt</code> paise, Munim speaks the flags in Hindi/English, and the owner taps Approve or Reject.</sub>
+<sub>Live UI recording on the phone: Advisor Home → <code>VoicePill</code> dictation → verified Ledger Agent (<code>BigInt</code> paise) → Calm-Luxury Dark Mode.</sub>
 
 </div>
 
@@ -122,15 +122,19 @@ Munim uses an original editorial fintech visual system documented in [`brand/BRA
 
 <div align="center">
 
-<img src="docs/media/showcase-home-voice.png" width="880" alt="Munim Light Mode Advisor Home alongside live VoicePill dictation overlay with subtle rainbow dot orbit around the typing bar"/>
+<img src="docs/media/dashboard-radar-anim.gif" width="840" alt="Animated Munim Overview Dashboard showing ₹6,40,000 cash balance, HDFC **4821 and ICICI **9104 Gmail bank alert cards, and 76% Safe Cash Ratio"/>
 <br/>
-<sub><b>1. Advisor Home &amp; Live Dictation.</b> Calm-luxury frosted mobile UI opening straight on Advisor with quick bill checks, smart suggestions, Gemini 4 Live voice, and zero-overlap <code>VoicePill</code> dictation.</sub>
+<sub><b>1. Gmail &amp; Bank Alert Radar.</b> Last-4 <code>HDFC **4821</code> &amp; <code>ICICI **9104</code> email alerts auto-match paid UTR conflicts, customer credits, and 9-week cash runway.</sub>
 
 <br/><br/>
 
-<img src="docs/media/showcase-agent-dark.png" width="880" alt="Munim multi-turn Ledger Agent answer showing Thought for 14.7s trace and exact workspace totals next to Calm-Luxury Dark Mode chat"/>
+<img src="docs/media/shield-proof-anim.gif" width="840" alt="Animated Munim Bill Shield Engine showing 7 deterministic PASS checks on desktop followed by the mobile GSTIN mod-36 FAIL HIGH alert inset popping in"/>
 <br/>
-<sub><b>2. Verified Ledger Answers &amp; Dark Mode.</b> Multi-turn Gemini 4 tool-calling agent with live <code>ThoughtLine</code> reasoning trace, clickable ledger sources, exact <code>BigInt</code> paise figures, and high-contrast Dark Mode.</sub>
+<sub><b>2. Bill Shield: 7 pure-code checks + mobile FAIL alert.</b> Deterministic <code>BigInt</code> checks verify GSTIN mod-36 checksums, tax splits, duplicates, and line math—blocking risky payouts before NEFT goes out.</sub>
+
+<br/><br/>
+
+<sub>High-resolution stills: <a href="docs/media/hero-showcase.png">Hero showcase</a> · <a href="docs/media/showcase-home-voice.png">Advisor Home &amp; VoicePill</a> · <a href="docs/media/showcase-agent-dark.png">Ledger Agent &amp; Dark Mode</a></sub>
 
 </div>
 
