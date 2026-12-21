@@ -31,8 +31,8 @@ import java.util.List;
  *   multi-file & camera bill uploads, and native mailto:/wa.me reminder intents.
  */
 public class MainActivity extends Activity {
-    private static final String LIVE_APP_URL = "https://munim-cwwm3j2fea-el.a.run.app/";
-    private static final String TRUSTED_HOST = "munim-cwwm3j2fea-el.a.run.app";
+    private static final String LIVE_APP_URL = "https://munim-8049454957.asia-south1.run.app/";
+    private static final String TRUSTED_HOST = "munim-8049454957.asia-south1.run.app";
     private static final int REQ_PERMISSIONS = 101;
     private static final int REQ_FILE_CHOOSER = 102;
 
