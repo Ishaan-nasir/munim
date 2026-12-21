@@ -12,8 +12,8 @@ Point your live camera or share your screen on **"Ye bill pay karun?"**, scan an
 <br/>
 
 [![Demo Video](https://img.shields.io/badge/Watch-Demo_Video-C9A55C?style=for-the-badge&logo=youtube&logoColor=141A16)](https://youtu.be/G73keQlGrvE)
-[![Android APK](https://img.shields.io/badge/Download-Android_APK-0F3321?style=for-the-badge&logo=android&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app/munim-app.apk)
-[![Live Demo](https://img.shields.io/badge/Cloud_Run-Rehosting_Soon-5C625D?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-cwwm3j2fea-el.a.run.app)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Cloud_Run_%C2%B7_asia--south1-0F3321?style=for-the-badge&logo=googlecloud&logoColor=white)](https://munim-8049454957.asia-south1.run.app)
+[![Android APK](https://img.shields.io/badge/Download-Android_APK-0F3321?style=for-the-badge&logo=android&logoColor=white)](https://munim-8049454957.asia-south1.run.app/munim-app.apk)
 
 ![Gemini 4](https://img.shields.io/badge/Gemini_4-Helium_%2B_Hydrogen_%2B_Neon-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
 ![Gemini Decision 2](https://img.shields.io/badge/Gate-gemini--decision--2-1a73e8?style=flat-square&logo=googlegemini&logoColor=white)
@@ -142,12 +142,7 @@ Munim uses an original editorial fintech visual system documented in [`brand/BRA
 
 ## 🎬 The 60-second demo
 
-Watch the **2-minute phone walkthrough: [youtu.be/G73keQlGrvE](https://youtu.be/G73keQlGrvE)**.
-
-> [!NOTE]
-> The sprint lab GCP project (`geminisprint26del-4687`) went offline after the event window closed; migration to a fresh Cloud Run deployment is queued. Full source, signed APK ([`android/munim-app.apk`](android/munim-app.apk)), and the demo video remain available below.
-
-When running live (or locally against the pre-seeded Cloud Firestore workspace `ishaan@nasirelectricals.in`):
+Watch the **2-minute phone walkthrough: [youtu.be/G73keQlGrvE](https://youtu.be/G73keQlGrvE)**, or sign in live at **[munim-8049454957.asia-south1.run.app](https://munim-8049454957.asia-south1.run.app)** / install **[munim-app.apk](https://munim-8049454957.asia-south1.run.app/munim-app.apk)** (pre-seeded Cloud Firestore workspace `ishaan@nasirelectricals.in`):
 
 1. **Overview & Bank Radar:** Open **Overview** (`Dashboard`) to inspect live cash (`₹6,40,000`), net inflows/outflows, and matched Gmail bank alert radar (`HDFC **4821`, `ICICI **9104`).
 2. **Snap / Live Camera Check (`gemini-4-live`):** Start **Voice / Live Mode**, switch on **Camera** or **Share Screen**, point at a supplier invoice, and ask *"Ye bill pay karun?"* — `gemini-4-live` invokes `verify_live_frame`, catches any invalid GSTIN checksum or `bank_debit_match` UTR conflict, explains it in Hinglish, and shows an inline **Approve / Reject** card.
@@ -243,16 +238,16 @@ flowchart TD
 | **Gmail & UTR pipeline** | Gmail API (`gmail.readonly`) + Node `crypto` AES-256-GCM | Last-4 account/card alert matching, SPF/DKIM & injection checks, and attachment ingestion |
 | **Verification & API backend** | Node.js 22 / TypeScript (Express 5) | `BigInt` paise verification engine, 13-week cash forecast, MSME s.16 calculator, GSTR-3B ITC reconciliation |
 | **Frontend & Mobile APK** | [React](https://react.dev/) + [Vite](https://vite.dev/) + [Android APK](android/munim-app.apk) | Editorial Beige & Forest Ink PWA + signed Android APK (`/munim-app.apk`) |
-| **Database & Hosting** | [Cloud Firestore](https://firebase.google.com/docs/firestore) & [Cloud Run](https://munim-cwwm3j2fea-el.a.run.app) | `asia-south1` container with Secret Manager `GEMINI_API_KEY` |
+| **Database & Hosting** | [Cloud Firestore](https://firebase.google.com/docs/firestore) & [Cloud Run](https://munim-8049454957.asia-south1.run.app) | `asia-south1` container with Secret Manager `GEMINI_API_KEY` |
 
 ---
 
 ## 🚀 Getting started
 
 > [!NOTE]
-> **Demo Video (2m 22s):** **[`https://youtu.be/G73keQlGrvE`](https://youtu.be/G73keQlGrvE)**
-> **Signed Android APK:** [`android/munim-app.apk`](android/munim-app.apk) (source in [`android/`](android/README.md))
-> **Cloud Run (`asia-south1`):** Previous sprint lab URL (`https://munim-cwwm3j2fea-el.a.run.app`) went offline when the event lab project (`geminisprint26del-4687`) closed; rehosting onto a fresh project is queued.
+> **Live Cloud Run (`asia-south1`):** **[`https://munim-8049454957.asia-south1.run.app`](https://munim-8049454957.asia-south1.run.app)**
+> **Signed Android APK:** **[`https://munim-8049454957.asia-south1.run.app/munim-app.apk`](https://munim-8049454957.asia-south1.run.app/munim-app.apk)** (source in [`android/`](android/README.md))
+> **Demo Video:** **[`https://youtu.be/G73keQlGrvE`](https://youtu.be/G73keQlGrvE)**
 
 ### Environment variables
 
@@ -261,7 +256,7 @@ Copy `.env.example` to `.env` (never commit `.env` or keys—blocked in [`.gitig
 | Variable | Required | Purpose |
 |---|:---:|---|
 | `GEMINI_API_KEY` | ✅ | Authenticates Gemini 4 APIs (`gemini-4-helium`, `gemini-4-live`, `gemini-decision-2`, `gemini-4-neon`) |
-| `GOOGLE_CLOUD_PROJECT` | ✅ | GCP project ID (`geminisprint26del-4687`) hosting Firestore and Cloud Run |
+| `GOOGLE_CLOUD_PROJECT` | ✅ | GCP project ID (`gen-lang-client-0838590743`) hosting Firestore and Cloud Run |
 | `FIRESTORE_DATABASE_ID` | | Firestore database ID (defaults to `(default)`) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional | Enables live Gmail OAuth alongside built-in **Business Inbox Sync** |
 | `TOKEN_ENCRYPTION_KEY` / `OAUTH_STATE_SECRET` | Optional | 32-byte encryption & HMAC secrets for sealed Gmail OAuth tokens |
